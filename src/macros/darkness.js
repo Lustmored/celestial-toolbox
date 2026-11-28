@@ -430,8 +430,12 @@ const tcSt = { t0: 0, best: 0, bestT: 0 };
 const boostFree = () => Boolean(window.hasUpgrade?.("ani", 19));
 const buyTimeBuyables = () => {
   let n = 0;
+  // dt 13 „Running Out of Time” spowalnia zegar Eclipse. Z kartą 403 zegar rośnie, a time radiation liczy się z √(czasu Eclipse),
+  // więc wtedy ten buyable tylko szkodzi — pomijamy go.
+  const up = !!window.getLevelableTier("pu", 403, true);
   for (let g = 0; g < 2000; g++) {
     const ids = [11, 12, 13, 14, 15, 16].filter(id => {
+      if (id === 13 && up) return false;
       const b = window.layers.dt?.buyables?.[id];
       if (!b || window.tmp.dt.buyables[id]?.unlocked === false) return false;
       return new window.Decimal(window.getBuyableAmount("dt", id)).lt(b.purchaseLimit()) && b.canAfford.call(b);
