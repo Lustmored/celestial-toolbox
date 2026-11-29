@@ -176,7 +176,8 @@ export const ad1RadiationBuyables = {
     { key: "dec", label: "Decay (wszystkie zakładki)", type: "bool", default: true },
     { key: "tr", label: "Time radiation", type: "bool", default: true },
     { key: "sr", label: "Space radiation", type: "bool", default: true },
-    { key: "pct", label: "Budżet na sekundę: % stanu każdej waluty", type: "number", default: 10, min: 0.1, max: 100, step: 1 },
+    { key: "pct", label: "Budżet na sekundę: % stanu time i space radiation", type: "number", default: 10, min: 0.1, max: 100, step: 1 },
+    { key: "pctDS", label: "…decay i stability: % na sekundę (posiadana ilość zasila Mind IX, Heart IX i kartę 502)", type: "number", default: 10, min: 0.1, max: 100, step: 1 },
     { key: "pctEA", label: "…ale electrony i alpha particles: % na sekundę (ich pasywne efekty w AD1 nic nie dają — 100 = kupuj do oporu)", type: "number", default: 100, min: 0.1, max: 100, step: 1 },
   ],
   available: () => Boolean(window.layers.dec?.buyables),
@@ -201,7 +202,7 @@ export const ad1RadiationBuyables = {
           const have = new D(B.currency.call(B)), cost = new D(B.cost.call(B));
           if (have.lte(0) || cost.gt(have)) continue;
           const k = keyOf(B);
-          if (!budget.has(k)) budget.set(k, have.mul((/electrons|alphaParticles/.test(k) ? ctx.p.pctEA : ctx.p.pct) / 100));
+          if (!budget.has(k)) budget.set(k, have.mul((/electrons|alphaParticles/.test(k) ? ctx.p.pctEA : /dec\.(decay|stability)/.test(k) ? ctx.p.pctDS : ctx.p.pct) / 100));
           if (cost.gt(budget.get(k))) continue;
           const rel = cost.div(have).toNumber();
           if (!best || rel < best.rel) best = { id, B, cost, k, rel };
