@@ -453,7 +453,9 @@ function tcLoop(ctx, P, now, did, timeLeft, timerUp) {
   if (rate > tcSt.best) { tcSt.best = rate; tcSt.bestT = now; }
   const ending = !timerUp && timeLeft <= ctx.p.finalAt;
   const canTc = window.run(window.layers.dt.clickables[11].canClick, window.layers.dt.clickables[11]);
-  if (canTc && toGet >= 1 && (ending || (el >= ctx.p.tcMin && now - tcSt.bestT >= ctx.p.tcPatience))) {
+  // Reset kapsuł zeruje sporo (dark grass, boostery, chmury…). Gdy daje mniej niż tcSkipPct% posiadanych kapsuł — pomijamy go.
+  const have = Number(P.dt.timeCapsules), negligible = have > 0 && toGet < have * ctx.p.tcSkipPct / 100;
+  if (canTc && toGet >= 1 && !negligible && (ending || (el >= ctx.p.tcMin && now - tcSt.bestT >= ctx.p.tcPatience))) {
     clk("dt", 11);
     did.push(`reset kapsuł +${window.formatWhole(toGet)} (${el.toFixed(0)} s)`);
     ctx.log(`Time Capsules +${window.formatWhole(toGet)} po ${el.toFixed(0)} s`);
@@ -467,7 +469,7 @@ function tcLoop(ctx, P, now, did, timeLeft, timerUp) {
   }
   if (did.length) ctx.did(did.length);
   const left = timerUp ? "" : ` · czas ${window.formatTime(timeLeft)}`;
-  ctx.status(`kapsuły · ${window.formatWhole(P.dt.timeCapsules)} (+${window.formatWhole(toGet)} za ${el.toFixed(0)} s)${left}${did.length ? " · " + did.join(", ") : ""}`);
+  ctx.status(`kapsuły · ${window.formatWhole(P.dt.timeCapsules)} (+${window.formatWhole(toGet)} za ${el.toFixed(0)} s${negligible ? `, < ${ctx.p.tcSkipPct}% — bez resetu` : ""})${left}${did.length ? " · " + did.join(", ") : ""}`);
 }
 
 export const eclipseRun = {
@@ -489,6 +491,7 @@ export const eclipseRun = {
     { key: "mode", label: "Cel biegu", type: "select", default: "es",
       options: [["es", "Eclipse Shards (chmury → finał pod Vaporized Eclipse)"], ["tc", "Time Capsules (pętla: chmury → reset kapsuł)"]] },
     { key: "tcPatience", label: "Kapsuły: reset, gdy tempo (kapsuły/s od ostatniego resetu) spada przez (s)", type: "number", default: 3, min: 0.5, step: 0.5 },
+    { key: "tcSkipPct", label: "Kapsuły: nie resetuj, gdy reset da mniej niż tyle % posiadanych kapsuł", type: "number", default: 1, min: 0, step: 0.5 },
     { key: "tcMin", label: "Kapsuły: najkrótszy odstęp między resetami (s)", type: "number", default: 5, min: 0, step: 1 },
     { key: "single", label: "Boostery pojedynczo: do ilu", type: "number", default: 16, min: 0, step: 1 },
     { key: "stall", label: "Przed chmurami: postęp stoi, gdy brak resetu i nowych boosterów przez (s)", type: "number", default: 5, min: 1, step: 1 },
