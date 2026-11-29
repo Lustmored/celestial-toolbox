@@ -124,8 +124,10 @@ export const numbnessLoop = {
       return;
     }
 
-    // buyables za numbness: najtańszy dostępny, aż nic nie da się kupić
-    for (let guard = 0; guard < 100; guard++) {
+    // buyables za numbness: najtańszy dostępny, aż nic nie da się kupić.
+    // Enhancement „A lot of Automation” (en 16): gra sama kupuje fu 71–74 i 81–92 za darmo — wtedy nic tu nie robimy.
+    const en16 = window.hasUpgrade("en", 16);
+    for (let guard = 0; guard < (en16 ? 0 : 100); guard++) {
       let best = null;
       for (const b of NUMB_BUYABLES) {
         if (!ctx.p[b.key]) continue;
@@ -154,7 +156,8 @@ export const numbnessLoop = {
     const can = C && C.canClick.call(C);
     // Grass-Skip robiony przez makro (opcjonalnie): ten sam przycisk co gracz
     const GSC = window.layers.gs?.clickables?.[11];
-    if (ctx.p.gsDo && GSC && window.tmp.gs?.layerShown !== false && new Dec(P.gs.grassSkipPause ?? 0).lte(0)
+    // z en 16 Grass-Skip przybywa pasywnie bez resetu — reset tylko by szkodził
+    if (ctx.p.gsDo && !en16 && GSC && window.tmp.gs?.layerShown !== false && new Dec(P.gs.grassSkipPause ?? 0).lte(0)
         && GSC.canClick.call(GSC) && new Dec(P.gs.grassSkipToGet).gte(ctx.p.gsMin)) {
       const n = new Dec(P.gs.grassSkipToGet);
       GSC.onClick.call(GSC);
