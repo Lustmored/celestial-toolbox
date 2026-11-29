@@ -685,3 +685,50 @@ export const funifyLoop = {
       (autoReset ? " · resety robi gra" : "") + (autoBuy ? " · buyables kupuje gra" : ""));
   },
 };
+
+// Grass Jump (D1) — tylko w Eclipse. Z kartą 308 grassjumpers rosną same (∝ liczba skoków), a z nich liczy się rage radiation.
+// Kliknięcie rage zeruje grassjumpers i buyables GJ (nie liczbę skoków), więc po każdym trzeba je odkupić.
+export const grassJumpLoop = {
+  id: "grass-jump-loop",
+  name: "Grass Jump: skoki i buyables",
+  group: "Darkness / SMA",
+  every: 0.25,
+  description:
+    "W Eclipse: robi Grass Jump, gdy dark grass dobije do wymagania — chyba że akurat da się zrobić reset LE (ten ma pierwszeństwo). " +
+    "Z kartą Grass Jump (308) kupuje buyables GJ za grassjumpers, zawsze najtańszy. Gdy gra sama kupuje buyables GJ (kamień milowy Rage 14), makro je pomija.",
+  params: [
+    { key: "jump", label: "Rób Grass Jump", type: "bool", default: true },
+    { key: "buy", label: "Kupuj buyables GJ (z kartą 308)", type: "bool", default: true },
+  ],
+  available: () => Boolean(window.layers.dgj?.clickables?.[11]),
+  run(ctx) {
+    const P = window.player, D = window.Decimal;
+    if (!P.pet?.legPetTimers?.[0]?.active) return ctx.status("poza Eclipse — Grass Jump działa tylko w Eclipse");
+    const did = [];
+    const has308 = Boolean(window.getLevelableTier?.("pu", 308, true));
+    const autoBuy = window.hasMilestone("rar", 17) && has308;
+    if (ctx.p.jump && !P.le.universeResetSafety) {
+      const leReady = P.du.points.gte(P.le.starmetalAlloyReq);
+      const c = window.layers.dgj.clickables[11];
+      if (!leReady && c.canClick()) { c.onClick(); did.push(`skok → ${window.formatWhole(P.dgj.grassJump)}`); }
+    }
+    if (ctx.p.buy && has308 && !autoBuy) {
+      const L = window.layers.dgj.buyables;
+      let n = 0;
+      for (let g = 0; g < 3000; g++) {
+        const ok = [11, 12, 13, 14, 15, 16].filter(id => L[id] && window.tmp.dgj.buyables[id]?.unlocked !== false &&
+          new D(window.getBuyableAmount("dgj", id)).lt(L[id].purchaseLimit()) && L[id].canAfford.call(L[id]));
+        if (!ok.length) break;
+        const id = ok.reduce((a, b) => (Number(L[a].cost()) <= Number(L[b].cost()) ? a : b));
+        const before = window.getBuyableAmount("dgj", id);
+        L[id].buy.call(L[id]);
+        if (!new D(window.getBuyableAmount("dgj", id)).gt(before)) break;
+        n++;
+      }
+      if (n) did.push(`buyables +${n}`);
+    }
+    if (did.length) ctx.did(did.length);
+    ctx.status(`skoki ${window.formatWhole(P.dgj.grassJump)} · ${window.format(P.dgj.grassJumpers)} GJ-ers (+${window.format(P.dgj.grassJumpersGain)}/s)` +
+      (has308 ? "" : " · bez karty 308 grassjumpers nie rosną") + (did.length ? " · " + did.join(", ") : "") + (autoBuy ? " · buyables kupuje gra" : ""));
+  },
+};
