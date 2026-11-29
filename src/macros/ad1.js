@@ -22,9 +22,30 @@ export const radiationCollector = {
     { key: "heart", label: "Heart radiation (reset)", type: "bool", default: false },
     { key: "hope", label: "Hope radiation (reset Starmetal)", type: "bool", default: false },
     { key: "rage", label: "Rage radiation (reset Starmetal ×60)", type: "bool", default: false },
+    { key: "peak", label: "Hope/rage: klikaj na szczycie tempa (zysk z resetu ÷ czas od poprzedniego), a nie od razu", type: "bool", default: true },
+    { key: "patience", label: "…tyle sekund bez nowego rekordu tempa", type: "number", default: 3, min: 1, step: 1 },
+    { key: "minSec", label: "…ale nie wcześniej niż po (s)", type: "number", default: 6, min: 0, step: 1 },
   ],
   available: () => typeof window.particles === "object",
   run(ctx) {
+    // Hope/rage: zysk z kliknięcia rośnie z fun points / grassjumpers, które kliknięcie zeruje. Śledzimy tempo
+    // (zysk ÷ czas od poprzedniego resetu) i klikamy, gdy od `patience` s nie pobiło rekordu. Cząsteczka żyje 5 s,
+    // pojawia się co 6 s — jeśli szczyt wypadnie w przerwie, klikamy pierwszą następną.
+    const now = Date.now() / 1000, st = ctx.state, peakOk = {};
+    const SRC = { hope: () => window.player.hor?.radiation?.toGet, rage: () => window.player.rar?.radiation?.toGet };
+    const notes = [];
+    for (const k of ["hope", "rage"]) {
+      if (!ctx.p[k]) continue;
+      if (!ctx.p.peak) { peakOk[k] = true; continue; }
+      const g = Number(SRC[k]() ?? 0);
+      const s = (st[k] ??= { t0: now, best: 0, bestT: now, last: 0 });
+      if (g < s.last * 0.5) Object.assign(s, { t0: now, best: 0, bestT: now }); // reset z zewnątrz (ręczny klik, LE itp.)
+      s.last = g;
+      const el = now - s.t0, rate = el > 0 ? g / el : 0;
+      if (rate > s.best * 1.0001) { s.best = rate; s.bestT = now; }
+      peakOk[k] = g > 1 && el >= ctx.p.minSec && now - s.bestT >= ctx.p.patience;
+      notes.push(`${k} ${window.format(g)} po ${el.toFixed(0)} s` + (peakOk[k] ? " → szczyt" : ""));
+    }
     const list = [];
     for (const id of Object.keys(window.particles ?? {})) {
       const p = window.particles[id];
@@ -33,6 +54,7 @@ export const radiationCollector = {
       if (!img.includes("resources/radiation/") || SKIP.test(img)) continue;
       const kind = Object.keys(RESET).find(k => RESET[k].test(img));
       if (kind ? !ctx.p[kind] : !PLAIN.test(img)) continue;
+      if ((kind === "hope" || kind === "rage") && !peakOk[kind]) continue;
       list.push(p);
     }
     list.sort((a, b) => order(String(a.image)) - order(String(b.image)));
@@ -49,9 +71,12 @@ export const radiationCollector = {
         if (usedCounter[kind] || !L || new window.Decimal(L.particleClick).gte(L.particleClickReq)) continue;
         usedCounter[kind] = true;
       }
-      try { window.run(p.onClick, p); n++; } catch (e) { /* cząsteczka zniknęła */ }
+      const pk = ["hope", "rage"].find(k => RESET[k].test(String(p.image)));
+      try { window.run(p.onClick, p); n++; } catch (e) { /* cząsteczka zniknęła */ continue; }
+      if (pk && st[pk]) Object.assign(st[pk], { t0: now, best: 0, bestT: now, last: 0 });
     }
-    if (n) { ctx.did(n); ctx.status(`zebrano ${n}`); }
+    if (n) ctx.did(n);
+    if (n || notes.length) ctx.status((n ? `zebrano ${n}` : "") + (notes.length ? (n ? " · " : "") + notes.join(" · ") : ""));
   },
 };
 
