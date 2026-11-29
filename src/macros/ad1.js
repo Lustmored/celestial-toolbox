@@ -55,16 +55,14 @@ export const radiationCollector = {
       //  • time ↔ heart (Eclipse): reset time zeruje dark radiation (z niej liczy się heart), reset heart zeruje chmury
       //    i buyables Vaporizera (one przyspieszają zegar Eclipse, z którego liczy się time);
       //  • space ↔ mind (SMA): oba resety robią to samo — zerują dark radiation (baza mind) i space w D1 (baza space).
-      // Wybrana zostaje do swojego resetu (wzrost jej ilości), potem wybór od nowa: większy zysk względny.
-      const pick = (ctx.state.pairPick ??= {}), lastAmt = (ctx.state.pairAmt ??= {});
+      // Wybór sprawdzany co tick: przechodzimy na drugą, gdy jej zysk względny jest ≥ 1,5× większy (histereza przeciw
+      // miganiu). Liczniki kliknięć mind/heart gra trzyma, więc przełączenie w trakcie niczego nie traci.
+      const pick = (ctx.state.pairPick ??= {});
       for (const [a, b] of [["time", "heart"], ["space", "mind"]]) {
         const key = a + "/" + b;
-        // wybrana zrobiła reset: jej ilość skoczyła o ≥ połowę ostatniego „na reset” (pasywny przyrost to ułamki procenta na tick)
-        const L0 = lastAmt[key];
-        if (pick[key] && L0 && L0.k === pick[key] && amounts[pick[key]] - L0.amt >= 0.5 * L0.get) pick[key] = null;
-        if (!(on[a] && on[b])) { pick[key] = on[a] ? a : on[b] ? b : null; }
+        if (!(on[a] && on[b])) pick[key] = on[a] ? a : on[b] ? b : null;
         else if (!pick[key] || !on[pick[key]]) pick[key] = rels[a] >= rels[b] ? a : b;
-        lastAmt[key] = pick[key] ? { k: pick[key], amt: amounts[pick[key]], get: gets[pick[key]] } : null;
+        else { const o = pick[key] === a ? b : a; if (rels[o] >= rels[pick[key]] * 1.5) pick[key] = o; }
         if (on[a] && on[b]) {
           const other = pick[key] === a ? b : a;
           want[other] = false;
