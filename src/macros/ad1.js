@@ -14,7 +14,9 @@ export const radiationCollector = {
   every: 0.2,
   description:
     "Klika zwykłą radiację (dark, kolorowa, ascended), gdy tylko się pojawi. Radiacje z resetem (time, space, mind, heart, hope, rage) " +
-    "tylko te, które włączysz — każda z nich resetuje część postępu. Pomija radiację z labiryntu i zegar Marcela.",
+    "tylko te, które włączysz — każda z nich resetuje część postępu. W trybie automatycznym sam decyduje: radiację z resetem " +
+    "zbiera, gdy reset da co najmniej ustawiony % tego, co masz, a gdy zysk spadnie poniżej połowy progu — wyłącza jej pojawianie się " +
+    "w grze (Particle Toggle), żeby nie zaśmiecała ekranu. Pomija radiację z labiryntu i zegar Marcela.",
   params: [
     { key: "time", label: "Time radiation (reset: czas Eclipse → 1 s, dark/kolorowa radiacja i buyables Aniciffo → 0)", type: "bool", default: false },
     { key: "space", label: "Space radiation (reset)", type: "bool", default: false },
@@ -22,12 +24,33 @@ export const radiationCollector = {
     { key: "heart", label: "Heart radiation (reset)", type: "bool", default: false },
     { key: "hope", label: "Hope radiation (reset Starmetal)", type: "bool", default: false },
     { key: "rage", label: "Rage radiation (reset Starmetal ×60)", type: "bool", default: false },
+    { key: "smart", label: "Tryb automatyczny: sam włącza/wyłącza radiacje z resetem wg zysku (i ich pojawianie się w grze — Particle Toggle)", type: "bool", default: true },
+    { key: "smartPct", label: "…włącz, gdy reset da ≥ tyle % posiadanej ilości (wyłącza poniżej połowy tego progu)", type: "number", default: 10, min: 0.1, step: 1 },
     { key: "peak", label: "Hope/rage: klikaj na szczycie tempa (zysk z resetu ÷ czas od poprzedniego), a nie od razu", type: "bool", default: true },
     { key: "patience", label: "…tyle sekund bez nowego rekordu tempa", type: "number", default: 3, min: 1, step: 1 },
     { key: "minSec", label: "…ale nie wcześniej niż po (s)", type: "number", default: 6, min: 0, step: 1 },
   ],
   available: () => typeof window.particles === "object",
   run(ctx) {
+    // Tryb automatyczny: dla każdej radiacji z resetem liczymy zysk względny = (ile da reset) ÷ (ile masz).
+    // Powyżej progu — zbieramy i gra ją pokazuje; poniżej połowy progu — wyłączamy jej pojawianie się (toggle gry).
+    const want = {}, smartNotes = [];
+    for (const k of Object.keys(RESET)) want[k] = Boolean(ctx.p[k]);
+    if (ctx.p.smart) {
+      const LAYER = { time: "tr", space: "sr", mind: "mr", heart: "hr", hope: "hor", rage: "rar" };
+      const on = (ctx.state.smartOn ??= {});
+      for (const [k, l] of Object.entries(LAYER)) {
+        const R = window.player[l]?.radiation;
+        if (!R || R.toGet === undefined) { want[k] = false; continue; }
+        const get = new window.Decimal(R.toGet), have = new window.Decimal(R.amount ?? 0);
+        const rel = have.gt(0) ? get.div(have).toNumber() * 100 : (get.gt(0) ? Infinity : 0);
+        const thr = on[k] ? ctx.p.smartPct / 2 : ctx.p.smartPct;
+        on[k] = rel >= thr;
+        want[k] = on[k];
+        if (R.toggle !== on[k]) R.toggle = on[k];
+        if (get.gt(0)) smartNotes.push(`${k} ${on[k] ? "✓" : "✗"} ${rel === Infinity ? "∞" : rel < 1 ? rel.toFixed(2) : rel.toFixed(0)}%`);
+      }
+    }
     // Hope/rage: zysk z kliknięcia rośnie z fun points / grassjumpers, które kliknięcie zeruje. Śledzimy tempo
     // (zysk ÷ czas od poprzedniego resetu) i klikamy, gdy od `patience` s nie pobiło rekordu. Cząsteczka żyje 5 s,
     // pojawia się co 6 s — jeśli szczyt wypadnie w przerwie, klikamy pierwszą następną.
@@ -35,7 +58,7 @@ export const radiationCollector = {
     const SRC = { hope: () => window.player.hor?.radiation?.toGet, rage: () => window.player.rar?.radiation?.toGet };
     const notes = [];
     for (const k of ["hope", "rage"]) {
-      if (!ctx.p[k]) continue;
+      if (!want[k]) continue;
       if (!ctx.p.peak) { peakOk[k] = true; continue; }
       const g = Number(SRC[k]() ?? 0);
       const s = (st[k] ??= { t0: now, best: 0, bestT: now, last: 0 });
@@ -53,7 +76,7 @@ export const radiationCollector = {
       const img = String(p.image ?? "");
       if (!img.includes("resources/radiation/") || SKIP.test(img)) continue;
       const kind = Object.keys(RESET).find(k => RESET[k].test(img));
-      if (kind ? !ctx.p[kind] : !PLAIN.test(img)) continue;
+      if (kind ? !want[kind] : !PLAIN.test(img)) continue;
       if ((kind === "hope" || kind === "rage") && !peakOk[kind]) continue;
       list.push(p);
     }
@@ -76,7 +99,8 @@ export const radiationCollector = {
       if (pk && st[pk]) Object.assign(st[pk], { t0: now, best: 0, bestT: now, last: 0 });
     }
     if (n) ctx.did(n);
-    if (n || notes.length) ctx.status((n ? `zebrano ${n}` : "") + (notes.length ? (n ? " · " : "") + notes.join(" · ") : ""));
+    const parts = [n ? `zebrano ${n}` : "", smartNotes.join(", "), notes.join(" · ")].filter(Boolean);
+    if (parts.length) ctx.status(parts.join(" · "));
   },
 };
 
