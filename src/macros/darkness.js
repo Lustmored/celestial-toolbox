@@ -630,11 +630,13 @@ export const funifyLoop = {
   every: 0.25,
   description:
     "Z aktywną kartą Jocus (300): robi reset Funify, gdy masz wymagane punkty — chyba że akurat da się zrobić reset LE " +
-    "(ten ma pierwszeństwo, bo daje wybory kart). Kupuje buyables Funify za Fun Points, zawsze najtańszy. " +
+    "(ten ma pierwszeństwo, bo daje wybory kart). Kupuje buyables Funify za Fun Points, zawsze najtańszy i tylko do ustawionego % " +
+    "posiadanych punktów — hope radiation liczy się z Fun Points, więc duże zakupy szarpią jej przyrost. " +
     "Gdy gra automatyzuje Funify (kamienie milowe Hope 14 / 17), makro odpowiednią część pomija.",
   params: [
     { key: "reset", label: "Resety Funify", type: "bool", default: true },
     { key: "buy", label: "Buyables Funify", type: "bool", default: true },
+    { key: "pct", label: "…tylko gdy kosztują ≤ tyle % posiadanych Fun Points (stabilna farma hope radiation)", type: "number", default: 5, min: 0.1, max: 100, step: 1 },
   ],
   available: () => Boolean(window.layers.funify?.clickables?.[11]),
   run(ctx) {
@@ -651,7 +653,9 @@ export const funifyLoop = {
       const L = window.layers.funify.buyables;
       let n = 0;
       for (let g = 0; g < 2000; g++) {
-        const ok = [11, 12, 13, 14, 15, 16].filter(id => L[id] && new D(window.getBuyableAmount("funify", id)).lt(L[id].purchaseLimit()) && L[id].canAfford.call(L[id]));
+        const cap = new D(P.funify.funPoints).mul(ctx.p.pct / 100);
+        const ok = [11, 12, 13, 14, 15, 16].filter(id => L[id] && new D(window.getBuyableAmount("funify", id)).lt(L[id].purchaseLimit()) &&
+          L[id].canAfford.call(L[id]) && new D(L[id].cost()).lte(cap));
         if (!ok.length) break;
         const id = ok.reduce((a, b) => (Number(L[a].cost()) <= Number(L[b].cost()) ? a : b));
         L[id].buy.call(L[id]); n++;
