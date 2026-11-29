@@ -38,7 +38,7 @@ export const radiationCollector = {
     for (const k of Object.keys(RESET)) want[k] = Boolean(ctx.p[k]);
     if (ctx.p.smart) {
       const LAYER = { time: "tr", space: "sr", mind: "mr", heart: "hr", hope: "hor", rage: "rar" };
-      const on = (ctx.state.smartOn ??= {});
+      const on = (ctx.state.smartOn ??= {}), rels = {}, amounts = {}, gets = {};
       for (const [k, l] of Object.entries(LAYER)) {
         const R = window.player[l]?.radiation;
         if (!R || R.toGet === undefined) { want[k] = false; continue; }
@@ -48,7 +48,30 @@ export const radiationCollector = {
         on[k] = rel >= thr;
         want[k] = on[k];
         if (R.toggle !== on[k]) R.toggle = on[k];
+        rels[k] = rel; amounts[k] = Number(have); gets[k] = Number(get);
         if (get.gt(0)) smartNotes.push(`${k} ${on[k] ? "✓" : "✗"} ${rel === Infinity ? "∞" : rel < 1 ? rel.toFixed(2) : rel.toFixed(0)}%`);
+      }
+      // Pary, które się wzajemnie kasują — zbieramy tylko jedną naraz:
+      //  • time ↔ heart (Eclipse): reset time zeruje dark radiation (z niej liczy się heart), reset heart zeruje chmury
+      //    i buyables Vaporizera (one przyspieszają zegar Eclipse, z którego liczy się time);
+      //  • space ↔ mind (SMA): oba resety robią to samo — zerują dark radiation (baza mind) i space w D1 (baza space).
+      // Wybrana zostaje do swojego resetu (wzrost jej ilości), potem wybór od nowa: większy zysk względny.
+      const pick = (ctx.state.pairPick ??= {}), lastAmt = (ctx.state.pairAmt ??= {});
+      for (const [a, b] of [["time", "heart"], ["space", "mind"]]) {
+        const key = a + "/" + b;
+        // wybrana zrobiła reset: jej ilość skoczyła o ≥ połowę ostatniego „na reset” (pasywny przyrost to ułamki procenta na tick)
+        const L0 = lastAmt[key];
+        if (pick[key] && L0 && L0.k === pick[key] && amounts[pick[key]] - L0.amt >= 0.5 * L0.get) pick[key] = null;
+        if (!(on[a] && on[b])) { pick[key] = on[a] ? a : on[b] ? b : null; }
+        else if (!pick[key] || !on[pick[key]]) pick[key] = rels[a] >= rels[b] ? a : b;
+        lastAmt[key] = pick[key] ? { k: pick[key], amt: amounts[pick[key]], get: gets[pick[key]] } : null;
+        if (on[a] && on[b]) {
+          const other = pick[key] === a ? b : a;
+          want[other] = false;
+          const R = window.player[LAYER[other]]?.radiation;
+          if (R && R.toggle) R.toggle = false;
+          smartNotes.push(`${pick[key]} zamiast ${other}`);
+        }
       }
     }
     // Hope/rage: zysk z kliknięcia rośnie z fun points / grassjumpers, które kliknięcie zeruje. Śledzimy tempo
