@@ -36,6 +36,25 @@ function upgradeIds(layer, filter = () => true) {
   return Object.keys(window.layers[layer]?.upgrades || {}).filter(x => !isNaN(x)).map(Number).filter(filter).sort((a, b) => a - b);
 }
 
+
+// Automatyzacja gry w A1 (Cantepocalypse) — te same warunki co w automate()/update() gry.
+function gameAuto() {
+  const ms = (l, id) => Boolean(window.hasMilestone?.(l, id)), up = (l, id) => Boolean(window.hasUpgrade?.(l, id));
+  const fear = window.inChallenge("fu", 11), numb = window.inChallenge("fu", 12);
+  const open = !fear && (!numb || up("en", 18)); // „The Best QoL”: Numbness nie wyłącza automatyzacji
+  return {
+    cp: ms("s", 17) && open,          // Feature (cp 11–19)
+    an: ms("s", 17) && open,          // ulepszenia anonymity
+    rg: ms("s", 16) && open,          // buyables Repli-Grass
+    rgGrow: open,                     // Repli-Grass rośnie sam (bez najeżdżania)
+    pr: ms("gs", 13),                 // buyables perków — gra kupuje zawsze
+    rt: ms("gs", 16),                 // buyables Repli-Trees — gra kupuje zawsze
+    gs: ms("s", 16) && !fear && !numb, // Grass-Skip: w challenge'ach zawsze wyłączone
+    fuUpg: up("en", 16),              // ulepszenia Funify 11–20 i Apathy 101–116
+    fuBuy: up("en", 16),              // buyables fu 71–74, 81–92 (za darmo) i pasywny Grass-Skip
+  };
+}
+
 export const numbnessLoop = {
   id: "numbness-loop",
   name: "Numbness/Fear: resety apathy + zakupy",
@@ -70,13 +89,15 @@ export const numbnessLoop = {
     const P = window.player, Dec = D(), st = ctx.state, now = Date.now() / 1000;
     if (new Dec(P.fu.funifyPause).gt(0)) { ctx.status("reset w toku…"); return; }
     let bought = 0;
-    if (ctx.p.features) bought += buyUpgradesOf("cp", [11, 12, 13, 14, 15, 16, 17]);
-    if (ctx.p.anonymity && window.layers.an) bought += buyUpgradesOf("an", upgradeIds("an"));
-    if (ctx.p.apathyUpg) bought += buyUpgradesOf("fu", upgradeIds("fu", id => id > 100 && id < 200));
+    // Co gra już automatyzuje (warunki przepisane z jej automate()) — tego makro nie rusza.
+    const A = gameAuto();
+    if (ctx.p.features && !A.cp) bought += buyUpgradesOf("cp", [11, 12, 13, 14, 15, 16, 17]);
+    if (ctx.p.anonymity && window.layers.an && !A.an) bought += buyUpgradesOf("an", upgradeIds("an"));
+    if (ctx.p.apathyUpg) bought += buyUpgradesOf("fu", upgradeIds("fu", id => id > 100 && id < 200 && !(A.fuUpg && id <= 116)));
 
     // Automatyzacja tych warstw jest w Numbness wyłączona — kupujemy ich buyables jak gracz (najtańszy najpierw).
     if (ctx.p.a1Buy) {
-      for (const layer of ["pr", "rt", "rg", "gs"]) {
+      for (const layer of ["pr", "rt", "rg", "gs"].filter(l => !A[l])) {
         const L = window.layers[layer]?.buyables;
         if (!L || window.tmp[layer]?.layerShown === false) continue;
         const ids = Object.keys(L).filter(x => !isNaN(x));
@@ -105,7 +126,7 @@ export const numbnessLoop = {
       }
     }
     // Repli-Grass rośnie w Numbness tylko przez „zbieranie” — najechanie myszą na pole siatki (onHover gry).
-    if (ctx.p.grass && window.layers.rg?.grid && window.tmp.rg?.layerShown !== false) {
+    if (ctx.p.grass && !A.rgGrow && window.layers.rg?.grid && window.tmp.rg?.layerShown !== false) {
       const G = window.layers.rg.grid;
       for (let r = 1; r <= G.rows; r++) for (let c = 1; c <= G.cols; c++) {
         const id = r * 100 + c;
@@ -126,7 +147,7 @@ export const numbnessLoop = {
 
     // buyables za numbness: najtańszy dostępny, aż nic nie da się kupić.
     // Enhancement „A lot of Automation” (en 16): gra sama kupuje fu 71–74 i 81–92 za darmo — wtedy nic tu nie robimy.
-    const en16 = window.hasUpgrade("en", 16);
+    const en16 = A.fuBuy;
     for (let guard = 0; guard < (en16 ? 0 : 100); guard++) {
       let best = null;
       for (const b of NUMB_BUYABLES) {
