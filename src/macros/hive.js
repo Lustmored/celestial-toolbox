@@ -201,6 +201,9 @@ export const nectarLoop = {
     { key: "honeyUpg", label: "Kupuj ulepszenia Honey", type: "bool", default: true },
     { key: "lowerFirst", label: "Ile resetów niższego poziomu przed resetem wyższego", type: "number", default: 5, min: 1, step: 1 },
     { key: "minGap2", label: "Min. odstęp między resetami (s)", type: "number", default: 0.1, min: 0.05, step: 0.05 },
+    { key: "topPeak", label: "Najwyższy poziom (np. ζ): reset na szczycie tempa zamiast reguły R", type: "bool", default: true },
+    { key: "topPatience", label: "…tyle s bez nowego rekordu tempa", type: "number", default: 3, min: 0.5, step: 0.5 },
+    { key: "topMin", label: "…ale nie częściej niż co (s)", type: "number", default: 2, min: 0, step: 0.5 },
     { key: "maxTier", label: "Najwyższy poziom do resetowania (1 = tylko α)", type: "number", default: 6, min: 1, max: 6, step: 1 },
   ],
   available: g => g.layerActive("ne") && Boolean(window.player?.ne?.alpha),
@@ -325,12 +328,28 @@ export const nectarLoop = {
     }
 
     const L = window.layers.ne.clickables, T = window.tmp.ne.clickables;
+    // Najwyższy odblokowany poziom nie zasila już niczego wyżej, a jego zysk rośnie wolno (mały wykładnik) — reguła
+    // „zysk ≥ R × stan” w końcu go zatrzymuje na zawsze. Dla niego: reset na szczycie tempa (zysk ÷ czas od jego resetu).
+    let top = 0;
+    for (let k = Math.min(6, ctx.p.maxTier); k >= 1; k--) if (L[k] && T[k]?.unlocked !== false) { top = k; break; }
+    const tp = (ctx.state.top ??= { k: top, t0: Date.now() / 1000, best: 0, bestT: Date.now() / 1000 });
+    if (tp.k !== top) Object.assign(tp, { k: top, t0: Date.now() / 1000, best: 0, bestT: Date.now() / 1000 });
+    let topNote = "";
+    if (top && ctx.p.topPeak && ne[NECTAR[top - 1]]) {
+      const now = Date.now() / 1000, g = Number(ne[NECTAR[top - 1]].gain), el = now - tp.t0, r = el > 0 ? g / el : 0;
+      if (r > tp.best * 1.0001) { tp.best = r; tp.bestT = now; }
+      topNote = ` · ${NECTAR_SYM[top - 1]} +${window.format(g)} po ${el.toFixed(0)} s`;
+    }
     for (let k = Math.min(6, ctx.p.maxTier); k >= 1; k--) {
       const key = NECTAR[k - 1], c = L[k];
       if (!c || !ne[key] || T[k]?.unlocked === false || !c.canClick.call(c)) continue;
       if (ctx.p.skipAuto && NECTAR_AUTO[k - 1]()) continue;
       const gain = new D(ne[key].gain), have = new D(ne[key].amount);
-      if (gain.lte(0) || gain.lt(have.mul(ctx.p.ratio2))) continue;
+      if (gain.lte(0)) continue;
+      if (k === top && ctx.p.topPeak) {
+        const now = Date.now() / 1000;
+        if (now - tp.t0 < ctx.p.topMin || now - tp.bestT < ctx.p.topPatience) continue;
+      } else if (gain.lt(have.mul(ctx.p.ratio2))) continue;
       // Wyższy poziom dopiero po kilku resetach poziomu niżej (empirycznie dużo wydajniej niż od razu po jednym).
       const cnt = ctx.state.cnt || (ctx.state.cnt = {});
       // (gdy niższy poziom jest automatyczny, nie klikamy go wcale — wtedy nie czekamy na jego resety)
@@ -339,12 +358,13 @@ export const nectarLoop = {
       ctx.state.lastReset = Date.now();
       { const cnt = ctx.state.cnt || (ctx.state.cnt = {}); cnt[k] = (cnt[k] || 0) + 1; for (let j = 1; j < k; j++) cnt[j] = 0; }
       c.onClick.call(c);
+      if (k === top) Object.assign(tp, { t0: Date.now() / 1000, best: 0, bestT: Date.now() / 1000 });
       ctx.did(bought + 1);
       ctx.status(`reset ${NECTAR_SYM[k - 1]}: +${window.format(gain)} (miałeś ${window.format(have)})` + (bought ? ` · ulepszeń: ${bought}` : ""));
       return;
     }
     if (bought) ctx.did(bought);
-    ctx.status(`czekam · α ${window.format(ne.alpha.amount)} (+${window.format(ne.alpha.gain)})` + (bought ? ` · ulepszeń: ${bought}` : ""));
+    ctx.status(`czekam · α ${window.format(ne.alpha.amount)} (+${window.format(ne.alpha.gain)})` + topNote + (bought ? ` · ulepszeń: ${bought}` : ""));
   },
 };
 
