@@ -18,7 +18,7 @@ import { rocketFuelXp } from "./rocketfuel.js";
 import { bhSkills, skipBulletHell } from "./bhskills.js";
 import { coreFragmentSpend } from "./corefragspend.js";
 import { lightRiftDeposit } from "./lightrift.js";
-import { radiationCollector, aniciffoBuyables } from "./ad1.js";
+import { radiationCollector, aniciffoBuyables, ad1RadiationBuyables } from "./ad1.js";
 import { instantResources, ritualAutoEnter, spaceZoneFarm } from "./instant.js";
 import { stableSoftcaps, claimAchievements, hideCardParticles, hideSlotParticles, ritualTwoShards, fixM26, perfTweak, perfBar, arenaFollowScroll } from "./tweaks.js";
 
@@ -26,7 +26,7 @@ export default [
   cbClaimAll, goldenCookies, dotKnight, fragmentation, singularityPets, petShop, fragmentShop,
   moonstone,
   hexVexes, dreamRealm,
-  casinoKiller, punchcardLevelUp, hiveUnpause, spaceLoop, eclipseRun, darkGrassPicker, funifyLoop, grassJumpLoop, radiationCollector, aniciffoBuyables, coreFragmentFarm,
+  casinoKiller, punchcardLevelUp, hiveUnpause, spaceLoop, eclipseRun, darkGrassPicker, funifyLoop, grassJumpLoop, radiationCollector, aniciffoBuyables, ad1RadiationBuyables, coreFragmentFarm,
   spaceDust, starExplore, shipHunter, spaceZoneFarm, instantResources,
   rocketPassengers, ritualAutoEnter,
   flowerPicker, pollenLoop, nectarLoop, hiveResearch, twigCollector, flowerGilding, nestFarm, rocketFuelXp,

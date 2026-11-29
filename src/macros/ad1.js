@@ -129,3 +129,69 @@ export const aniciffoBuyables = {
     if (n) { ctx.did(n); ctx.status(`kupiono ${n}`); }
   },
 };
+
+// AD1: zakupy w Decay (11–59), Time Radiation (11–19) i Space Radiation (1–4).
+// Na każdą walutę budżet = X% stanu z początku ticku; kupujemy po jednym poziomie, zawsze ten, który kosztuje najmniej
+// względem swojej waluty, dopóki mieści się w budżecie. Dzięki temu efekty rosną równo, a waluta nie skacze.
+// Gdy gra sama kupuje (Rage 3: time, Hope 3: space), dana warstwa jest pomijana.
+const AD1_LAYERS = {
+  dec: { label: "Decay", auto: () => false },
+  tr: { label: "Time radiation", auto: () => window.hasMilestone("rar", 13) },
+  sr: { label: "Space radiation", auto: () => window.hasMilestone("hor", 13) },
+};
+export const ad1RadiationBuyables = {
+  id: "ad1-rad-buyables",
+  name: "AD1: buyables Decay / Time / Space (budżet % waluty)",
+  group: "Darkness: D1 + AD1",
+  every: 1,
+  description:
+    "Kupuje buyables we wszystkich zakładkach Decay (za decay, stability, electrony, alpha particles) oraz Time i Space radiation. " +
+    "Na każdą walutę co sekundę wydaje najwyżej ustawiony % jej stanu, po jednym poziomie, najpierw najtańszy względem waluty — " +
+    "żadna waluta nie spada skokowo. Warstwy, które gra kupuje sama (kamienie milowe Rage 3 / Hope 3), pomija.",
+  params: [
+    { key: "dec", label: "Decay (wszystkie zakładki)", type: "bool", default: true },
+    { key: "tr", label: "Time radiation", type: "bool", default: true },
+    { key: "sr", label: "Space radiation", type: "bool", default: true },
+    { key: "pct", label: "Budżet na sekundę: % stanu każdej waluty", type: "number", default: 10, min: 0.1, max: 100, step: 1 },
+  ],
+  available: () => Boolean(window.layers.dec?.buyables),
+  run(ctx) {
+    const D = window.Decimal, out = [];
+    let total = 0;
+    for (const [layer, cfg] of Object.entries(AD1_LAYERS)) {
+      if (!ctx.p[layer]) continue;
+      const L = window.layers[layer]?.buyables;
+      if (!L) continue;
+      if (cfg.auto()) { out.push(`${cfg.label}: kupuje gra`); continue; }
+      const ids = Object.keys(L).filter(k => !isNaN(k) && L[k]?.currency && L[k]?.cost);
+      const budget = new Map(); // waluta (funkcja pay) → pozostały budżet; klucz po currency() z początku ticku
+      const keyOf = B => B.pay.toString();
+      let n = 0;
+      for (let g = 0; g < 2000; g++) {
+        let best = null;
+        for (const id of ids) {
+          const B = L[id];
+          if (window.tmp[layer]?.buyables?.[id]?.unlocked === false) continue;
+          if (B.purchaseLimit && new D(window.getBuyableAmount(layer, id)).gte(B.purchaseLimit.call(B))) continue;
+          const have = new D(B.currency.call(B)), cost = new D(B.cost.call(B));
+          if (have.lte(0) || cost.gt(have)) continue;
+          const k = keyOf(B);
+          if (!budget.has(k)) budget.set(k, have.mul(ctx.p.pct / 100));
+          if (cost.gt(budget.get(k))) continue;
+          const rel = cost.div(have).toNumber();
+          if (!best || rel < best.rel) best = { id, B, cost, k, rel };
+        }
+        if (!best) break;
+        const before = new D(window.getBuyableAmount(layer, best.id));
+        best.B.buy.call(best.B);
+        if (!new D(window.getBuyableAmount(layer, best.id)).gt(before)) break;
+        budget.set(best.k, budget.get(best.k).sub(best.cost));
+        n++;
+      }
+      if (n) out.push(`${cfg.label} +${n}`);
+      total += n;
+    }
+    if (total) ctx.did(total);
+    ctx.status(out.join(" · ") || "nic w budżecie");
+  },
+};
