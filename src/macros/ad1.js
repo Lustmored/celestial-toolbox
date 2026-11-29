@@ -10,7 +10,7 @@ const order = img => { const m = /time(\d)\.png/.exec(img); return m ? Number(m[
 export const radiationCollector = {
   id: "ad1-radiation",
   name: "AD1: zbieranie radiacji latającej po ekranie",
-  group: "AD1",
+  group: "Darkness: D1 + AD1",
   every: 0.2,
   description:
     "Klika zwykłą radiację (dark, kolorowa, ascended), gdy tylko się pojawi. Radiacje z resetem (time, space, mind, heart, hope, rage) " +
@@ -88,7 +88,7 @@ const buyCheapest = (ids, max = 2000) => {
 export const aniciffoBuyables = {
   id: "ad1-buyables",
   name: "AD1: buyables za Dark Radiation (i opcjonalnie za kamienie)",
-  group: "AD1",
+  group: "Darkness: D1 + AD1",
   every: 0.5,
   description:
     "Kupuje buyables Aniciffo za Dark Radiation (11–14): zawsze najtańszy, po jednym, żeby efekty rosły równo " +

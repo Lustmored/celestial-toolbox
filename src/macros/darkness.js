@@ -37,7 +37,7 @@ const CK_LAYOUTS = {
 export const casinoKiller = {
   id: "casino-killer",
   name: "Casino Killer",
-  group: "Darkness / SMA",
+  group: "Darkness: D1 + AD1",
   every: 0.05,
   description:
     "Zamiast wylosowanych kart aktywuje kolejne brakujące karty z listy priorytetów dla bieżącego biegu (SMA / Eclipse), " +
@@ -150,35 +150,13 @@ export const casinoKiller = {
   },
 };
 
-export const smaAutoEnter = {
-  id: "sma-auto-enter",
-  name: "SMA Auto-enter",
-  group: "Darkness / SMA",
-  every: 0.25,
-  description:
-    "Gdy jesteś w U3, poza SMA i poza Eclipse, klika ten sam przycisk, którym ręcznie wchodzisz do SMA. " +
-    "Po włączeniu wyłącza wbudowane (zbugowane) Auto Enter gry. Wbudowane Auto Reset i Auto Leave zostaw włączone.",
-  available: g => g.layerActive("sma"),
-  onEnable(ctx) {
-    if (window.player.sme?.autoEnterToggle) {
-      window.player.sme.autoEnterToggle = false;
-      ctx.log("Wyłączono wbudowane Auto Enter.");
-    }
-  },
-  run(ctx) {
-    const p = window.player;
-    if (p.universe === "U3" && !p.sma.inStarmetalChallenge && !p.pet?.legPetTimers?.[0]?.active) {
-      if (ctx.click("sma", 11)) { ctx.did(); ctx.status("weszło do SMA"); }
-    }
-  },
-};
 // Hive (UB) potrafi zostać zapauzowany na stałe: gra pauzuje go chwilowo przy Eclipse (umiejętność legendarnego peta)
 // i przy walce w Black Heart. Gdy te dwie pauzy się nałożą, po obu gra przywraca „pauzę” jako stan zapamiętany.
 // To makro odpauzowuje Hive tylko wtedy, gdy żadna z tych chwilowych pauz nie powinna już trwać.
 export const hiveUnpause = {
   id: "hive-unpause",
   name: "Pilnuj, żeby Hive nie wisiał na pauzie",
-  group: "Darkness / SMA",
+  group: "Darkness: D1 + AD1",
   every: 5,
   description:
     "Gra chwilowo pauzuje Hive (β) w czasie Eclipse i walki w Black Heart, a gdy obie pauzy się nałożą, Hive zostaje " +
@@ -204,7 +182,7 @@ export const hiveUnpause = {
 export const spaceLoop = {
   id: "space-loop",
   name: "Space Energy: reset + Normality",
-  group: "Darkness / SMA",
+  group: "Darkness: D1 + AD1",
   every: 0,
   description:
     "Po każdym resecie Space Energy odkupuje ulepszenia Normality (I–IV…) i buyable Normality (najtańsze najpierw). " +
@@ -321,7 +299,7 @@ export const spaceLoop = {
 export const punchcardLevelUp = {
   id: "punchcard-levelup",
   name: "Punchcards: Level Up w kolekcji",
-  group: "Darkness / SMA",
+  group: "Darkness: D1 + AD1",
   every: 0.5,
   description: "Awansuje każdą kartę w kolekcji, która ma XP na kolejny poziom (jak przycisk „Level Up” gry, wielokrotnie). Przydatne przy Blood Drain.",
   params: [],
@@ -495,7 +473,7 @@ function tcLoop(ctx, P, now, did, timeLeft, timerUp) {
 export const eclipseRun = {
   id: "eclipse-run",
   name: "Eclipse: autopilot biegu",
-  group: "Darkness / SMA",
+  group: "Darkness: D1 + AD1",
   every: 0.1,
   description:
     "Prowadzi cały bieg Eclipse. 1) Grind: reset Light Extractora (Eclipse Shards), gdy tylko się da; boostery (pojedynczo do limitu, " +
@@ -626,7 +604,7 @@ export const eclipseRun = {
 export const darkGrassPicker = {
   id: "dark-grass-picker",
   name: "Dark Grass: zbieranie działek",
-  group: "Darkness / SMA",
+  group: "Darkness: D1 + AD1",
   every: 0.2,
   description: "Zbiera wszystkie niepuste działki Dark Grass (siatka 5×5), w SMA i w Eclipse.",
   params: [],
@@ -648,7 +626,7 @@ export const darkGrassPicker = {
 export const funifyLoop = {
   id: "funify-loop",
   name: "Funify: resety i buyables",
-  group: "Darkness / SMA",
+  group: "Darkness: D1 + AD1",
   every: 0.25,
   description:
     "Z aktywną kartą Jocus (300): robi reset Funify, gdy masz wymagane punkty — chyba że akurat da się zrobić reset LE " +
@@ -691,7 +669,7 @@ export const funifyLoop = {
 export const grassJumpLoop = {
   id: "grass-jump-loop",
   name: "Grass Jump: skoki i buyables",
-  group: "Darkness / SMA",
+  group: "Darkness: D1 + AD1",
   every: 0.25,
   description:
     "W Eclipse: robi Grass Jump, gdy dark grass dobije do wymagania — chyba że akurat da się zrobić reset LE (ten ma pierwszeństwo). " +

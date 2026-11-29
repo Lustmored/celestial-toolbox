@@ -84,7 +84,7 @@ function resetCount() {
 export const coreFragmentFarm = {
   id: "core-fragment-farm",
   name: "Farma core fragmentów",
-  group: "Darkness / SMA",
+  group: "Darkness: D1 + AD1",
   description: "Wybierz typ CF i włącz. Makro ustawia halter, pauzę uniwersów, pauzę Singularity Dimensions i Auto Singularity. "
     + "Presety z halterem XP sprawiają, że przyciski XP w Check Back dają ~0 – wyłącz na ten czas CB Claim All. "
     + "Tryb adaptacyjny: licznik Auto Singularity chodzi tylko, gdy wybrany typ prowadzi "

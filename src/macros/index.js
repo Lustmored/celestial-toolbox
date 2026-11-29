@@ -3,7 +3,7 @@
 import { cbClaimAll, goldenCookies, dotKnight, fragmentation, singularityPets } from "./checkback.js";
 import { moonstone } from "./grids.js";
 import { hexVexes, dreamRealm } from "./hex.js";
-import { casinoKiller, punchcardLevelUp, smaAutoEnter, hiveUnpause, spaceLoop, eclipseRun, darkGrassPicker, funifyLoop, grassJumpLoop } from "./darkness.js";
+import { casinoKiller, punchcardLevelUp, hiveUnpause, spaceLoop, eclipseRun, darkGrassPicker, funifyLoop, grassJumpLoop } from "./darkness.js";
 import { coreFragmentFarm } from "./corefrags.js";
 import { spaceDust } from "./space.js";
 import { petShop, fragmentShop } from "./shops.js";
@@ -26,11 +26,11 @@ export default [
   cbClaimAll, goldenCookies, dotKnight, fragmentation, singularityPets, petShop, fragmentShop,
   moonstone,
   hexVexes, dreamRealm,
-  casinoKiller, punchcardLevelUp, smaAutoEnter, hiveUnpause, spaceLoop, eclipseRun, darkGrassPicker, funifyLoop, grassJumpLoop, coreFragmentFarm,
+  casinoKiller, punchcardLevelUp, hiveUnpause, spaceLoop, eclipseRun, darkGrassPicker, funifyLoop, grassJumpLoop, radiationCollector, aniciffoBuyables, coreFragmentFarm,
   spaceDust, starExplore, shipHunter, spaceZoneFarm, instantResources,
   rocketPassengers, ritualAutoEnter,
   flowerPicker, pollenLoop, nectarLoop, hiveResearch, twigCollector, flowerGilding, nestFarm, rocketFuelXp,
   numbnessLoop,
   coinFlipper, cardsHelper, zarBlackjack, stableSoftcaps, claimAchievements, hideCardParticles, hideSlotParticles, arenaFollowScroll, ritualTwoShards, fixM26,
-  bhSkillButtons, labAutoEnter, bhSkills, skipBulletHell, coreFragmentSpend, lightRiftDeposit, radiationCollector, aniciffoBuyables, perfTweak, perfBar,
+  bhSkillButtons, labAutoEnter, bhSkills, skipBulletHell, coreFragmentSpend, lightRiftDeposit, perfTweak, perfBar,
 ];
