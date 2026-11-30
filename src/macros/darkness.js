@@ -156,7 +156,7 @@ export const casinoKiller = {
 export const hiveUnpause = {
   id: "hive-unpause",
   name: "Pilnuj, żeby Hive nie wisiał na pauzie",
-  group: "Darkness: D1 + AD1",
+  group: "Hive",
   every: 5,
   description:
     "Gra chwilowo pauzuje Hive (β) w czasie Eclipse i walki w Black Heart, a gdy obie pauzy się nałożą, Hive zostaje " +
