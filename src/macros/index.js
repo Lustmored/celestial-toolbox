@@ -3,7 +3,7 @@
 import { cbClaimAll, goldenCookies, dotKnight, fragmentation, singularityPets } from "./checkback.js";
 import { moonstone } from "./grids.js";
 import { hexVexes, dreamRealm } from "./hex.js";
-import { casinoKiller, punchcardLevelUp, hiveUnpause, spaceLoop, eclipseRun, darkGrassPicker, funifyLoop, grassJumpLoop } from "./darkness.js";
+import { casinoKiller, punchcardLevelUp, hiveUnpause, spaceLoop, eclipseRun, darkGrassPicker, funifyLoop, grassJumpLoop, ckLayoutPicker } from "./darkness.js";
 import { coreFragmentFarm } from "./corefrags.js";
 import { spaceDust } from "./space.js";
 import { petShop, fragmentShop } from "./shops.js";
@@ -26,7 +26,7 @@ export default [
   cbClaimAll, goldenCookies, dotKnight, fragmentation, singularityPets, petShop, fragmentShop,
   moonstone,
   hexVexes, dreamRealm,
-  casinoKiller, punchcardLevelUp, hiveUnpause, spaceLoop, eclipseRun, darkGrassPicker, funifyLoop, grassJumpLoop, radiationCollector, aniciffoBuyables, ad1RadiationBuyables, coreFragmentFarm,
+  casinoKiller, punchcardLevelUp, hiveUnpause, spaceLoop, eclipseRun, darkGrassPicker, funifyLoop, grassJumpLoop, ckLayoutPicker, radiationCollector, aniciffoBuyables, ad1RadiationBuyables, coreFragmentFarm,
   spaceDust, starExplore, shipHunter, spaceZoneFarm, instantResources,
   rocketPassengers, ritualAutoEnter,
   flowerPicker, pollenLoop, nectarLoop, hiveResearch, twigCollector, flowerGilding, nestFarm, rocketFuelXp,

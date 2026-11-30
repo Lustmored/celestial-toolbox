@@ -1,4 +1,4 @@
-import { settings } from "../core/settings.js";
+import { settings, macroSettings, save } from "../core/settings.js";
 // Punchcards (DU1) i wejście do Starmetal Alloy.
 
 const hasCard = id => window.getLevelableTier("pu", id, true) === true;
@@ -715,5 +715,48 @@ export const grassJumpLoop = {
     if (did.length) ctx.did(did.length);
     ctx.status(`skoki ${window.formatWhole(P.dgj.grassJump)} · ${window.format(P.dgj.grassJumpers)} GJ-ers (+${window.format(P.dgj.grassJumpersGain)}/s)` +
       (has308 ? "" : " · bez karty 308 grassjumpers nie rosną") + (did.length ? " · " + did.join(", ") : "") + (autoBuy ? " · buyables kupuje gra" : ""));
+  },
+};
+
+// Przyciski wyboru układu Casino Killera w zakładce „ENTER” SMA (nad przyciskami wejścia). Układ i tak ustawia się
+// przy wejściu do runu, więc to najwygodniejsze miejsce. Wstrzykujemy wiersz raw-html na początek treści zakładki.
+function ckSettings() { return macroSettings(casinoKiller); }
+function ckPickerHtml() {
+  const cur = ckSettings().params.layout;
+  const opts = [...Object.entries(CK_LAYOUTS).map(([k, v]) => [k, v.name.split(" — ")[0].split(" (")[0]]), ["custom", "Własny"]];
+  const btn = ([k, label]) => `<button onclick="window.__ctbCkLayout('${k}')" style="margin:3px;padding:6px 10px;border-radius:8px;` +
+    `font-family:monospace;font-size:13px;cursor:pointer;border:2px solid ${k === cur ? "#8af5a8" : "#555"};` +
+    `background:${k === cur ? "#1f8a3c" : "#222"};color:#fff;${k === cur ? "font-weight:bold;" : ""}">${label}</button>`;
+  return `<div style="max-width:620px;margin:8px auto 0"><div style="color:#ffffffbf;font-family:monospace;font-size:13px">` +
+    `Casino Killer — układ kart na następny run:</div>${opts.map(btn).join("")}</div>`;
+}
+let ckPatched = null;
+export const ckLayoutPicker = {
+  id: "tweak-ck-picker",
+  name: "Casino Killer: wybór układu w zakładce ENTER (SMA)",
+  group: "Darkness: D1 + AD1",
+  toggle: true,
+  description: "Dodaje nad przyciskami wejścia do SMA/Eclipse (zakładka ENTER) rząd przycisków z układami kart Casino Killera. " +
+    "Kliknięcie zmienia ustawienie „Układ kart” — tak jak w panelu toolboxa.",
+  available: () => Boolean(window.layers.sma?.microtabs?.stuff?.ENTER),
+  onEnable() {
+    window.__ctbCkLayout = k => {
+      ckSettings().params.layout = k; save();
+      document.querySelectorAll(`select[data-ctb-param="casino-killer:layout"]`).forEach(s => { s.value = k; });
+    };
+    const tab = window.layers.sma.microtabs.stuff.ENTER, ftab = window.funcs?.sma?.microtabs?.stuff?.ENTER;
+    if (tab.__ctbOrig) return;
+    const orig = tab.content;
+    const wrapped = function (...a) { const r = orig.apply(this, a); return [["raw-html", ckPickerHtml()], ...r]; };
+    tab.__ctbOrig = orig; tab.content = wrapped;
+    if (ftab && typeof ftab.content === "function") ftab.content = wrapped;
+    ckPatched = { tab, ftab, orig };
+  },
+  onDisable() {
+    if (!ckPatched) return;
+    const { tab, ftab, orig } = ckPatched;
+    tab.content = orig; delete tab.__ctbOrig;
+    if (ftab && typeof ftab.content === "function") ftab.content = orig;
+    ckPatched = null;
   },
 };

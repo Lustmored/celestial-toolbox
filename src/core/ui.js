@@ -92,6 +92,7 @@ function paramInput(macro, p, s) {
       sel.appendChild(o);
     }
     sel.value = String(s.params[p.key]);
+    sel.dataset.ctbParam = macro.id + ":" + p.key; // do synchronizacji, gdy parametr zmieni się spoza panelu
     return h("label", { class: "param wide" }, h("span", {}, p.label), sel);
   }
   const input = h("input", {
