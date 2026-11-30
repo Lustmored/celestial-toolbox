@@ -55,7 +55,8 @@ export const radiationCollector = {
         if (!R || R.toGet === undefined) { want[k] = false; continue; }
         // Pasywny przyrost 1%/s z kamieni milowych essence (Hope 5: space, Rage 5: time, Hope 7: heart, Rage 7: mind):
         // gra sama dokłada co sekundę 1% „na reset”, bez zerowania czegokolwiek — resety tej radiacji wyłączamy.
-        if (ctx.p.passiveOff && PASSIVE[k]?.()) {
+        // (wyzwania labiryntu Discolored / Nuclear Meltdown wyłączają pasywne przyrosty — wtedy resety normalnie)
+        if (ctx.p.passiveOff && PASSIVE[k]?.() && window.player.ani?.passiveGeneration !== false) {
           on[k] = false; want[k] = false;
           if (R.toggle) R.toggle = false;
           smartNotes.push(`${k} pasywnie`);
