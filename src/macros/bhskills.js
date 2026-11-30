@@ -30,8 +30,9 @@ function classify(def, flip) {
   return "skip";
 }
 
-// Zużywają incremental energy: Upgrade (koszt), Prestige (zeruje), Mend (połowa), Bloodthirsty Spear Noxa (odejmuje).
-const IE_SPENDERS = new Set(["creation_upgrade", "creation_prestige", "creation_mend", "nox_bloodthirstySpear"]);
+// Tracą incremental energy bez zwrotu w mnożniku: Prestige (zeruje też ulepszenia), Mend (połowa), Bloodthirsty Spear Noxa.
+// Upgrade zostaje — kosztuje mało (3·(n+1)^0,8), a mnożnik przyrostu rośnie na stałe; bez niego softcap (od 80) zabija wzrost.
+const IE_SPENDERS = new Set(["creation_prestige", "creation_mend", "nox_bloodthirstySpear"]);
 
 const mem = { autoOff: new Set(), hp: null, t: 0, dps: 0, fightStart: 0, fightAvg: 6, lastId: "none" };
 
