@@ -7,6 +7,13 @@ const PLAIN = /(dark|red|orange|yellow|green|blue|violet|ascended)Radiation\.png
 const RESET = { time: /time\d\.png/, space: /space\.png/, mind: /mind\.png/, heart: /heart\.png/, hope: /hope\.png/, rage: /rage\.png/ };
 const order = img => { const m = /time(\d)\.png/.exec(img); return m ? Number(m[1]) : 0; };
 
+const PASSIVE = {
+  space: () => window.hasMilestone("hor", 14),
+  time: () => window.hasMilestone("rar", 14),
+  heart: () => window.hasMilestone("hor", 15),
+  mind: () => window.hasMilestone("rar", 15),
+};
+
 export const radiationCollector = {
   id: "ad1-radiation",
   name: "AD1: zbieranie radiacji latającej po ekranie",
@@ -25,6 +32,7 @@ export const radiationCollector = {
     { key: "hope", label: "Hope radiation (reset Starmetal)", type: "bool", default: false },
     { key: "rage", label: "Rage radiation (reset Starmetal ×60)", type: "bool", default: false },
     { key: "smart", label: "Tryb automatyczny: sam włącza/wyłącza radiacje z resetem wg zysku (i ich pojawianie się w grze — Particle Toggle)", type: "bool", default: true },
+    { key: "passiveOff", label: "…bez resetów radiacji, które gra już daje pasywnie (1%/s z kamieni milowych essence)", type: "bool", default: true },
     { key: "smartPct", label: "…włącz, gdy reset da ≥ tyle % posiadanej ilości (wyłącza poniżej połowy tego progu)", type: "number", default: 10, min: 0.1, step: 1 },
     { key: "peak", label: "Hope/rage: klikaj na szczycie tempa (zysk z resetu ÷ czas od poprzedniego), a nie od razu", type: "bool", default: true },
     { key: "patience", label: "…tyle sekund bez nowego rekordu tempa", type: "number", default: 3, min: 1, step: 1 },
@@ -42,6 +50,14 @@ export const radiationCollector = {
       for (const [k, l] of Object.entries(LAYER)) {
         const R = window.player[l]?.radiation;
         if (!R || R.toGet === undefined) { want[k] = false; continue; }
+        // Pasywny przyrost 1%/s z kamieni milowych essence (Hope 5: space, Rage 5: time, Hope 7: heart, Rage 7: mind):
+        // gra sama dokłada co sekundę 1% „na reset”, bez zerowania czegokolwiek — resety tej radiacji wyłączamy.
+        if (ctx.p.passiveOff && PASSIVE[k]?.()) {
+          on[k] = false; want[k] = false;
+          if (R.toggle) R.toggle = false;
+          smartNotes.push(`${k} pasywnie`);
+          continue;
+        }
         const get = new window.Decimal(R.toGet), have = new window.Decimal(R.amount ?? 0);
         const rel = have.gt(0) ? get.div(have).toNumber() * 100 : (get.gt(0) ? Infinity : 0);
         const thr = on[k] ? ctx.p.smartPct / 2 : ctx.p.smartPct;
