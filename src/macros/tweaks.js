@@ -374,3 +374,34 @@ export const arenaFollowScroll = {
     const a = document.getElementById("space-arena"); if (a) a.style.marginTop = "";
   },
 };
+
+// Tło zakładek AD1 to obraz 3840×2160 (resources/ad1bg.png, ~33 MB po zdekodowaniu). Firefox zwalnia zdekodowane obrazy,
+// których chwilę nie rysował, więc po powrocie do zakładki dekoduje go od nowa — a w tym czasie pod spodem jest pusta
+// (biała) strona: jasny błysk. Gra co tick ustawia zmienną --background na <body>; dokładamy pod obraz drugą warstwę
+// — ciemny gradient — który rysuje się natychmiast, więc zamiast błysku widać przez moment ciemne tło.
+let bgOrig = null;
+const BG_FALLBACK = ", linear-gradient(#0b0710, #0b0710)";
+export const bgNoFlash = {
+  id: "tweak-bg-no-flash",
+  name: "Bez jasnego błysku przy przełączaniu zakładek (tła-obrazki)",
+  group: "Wygląd",
+  toggle: true,
+  description:
+    "Gdy zakładka ma tło z obrazka (np. AD1 w SMA), pod obrazek podkłada ciemny kolor. Przy wejściu na zakładkę przeglądarka " +
+    "musi czasem zdekodować obrazek od nowa — zamiast białego błysku widać wtedy przez chwilę ciemne tło. Tylko wygląd.",
+  available: () => Boolean(document.body),
+  onEnable() {
+    const st = document.body.style;
+    if (bgOrig) return;
+    bgOrig = st.setProperty;
+    st.setProperty = function (name, value, prio) {
+      if (name === "--background" && typeof value === "string" && value.includes("url(") && !value.includes(BG_FALLBACK)) value += BG_FALLBACK;
+      return bgOrig.call(this, name, value, prio);
+    };
+  },
+  onDisable() {
+    if (!bgOrig) return;
+    document.body.style.setProperty = bgOrig;
+    bgOrig = null;
+  },
+};
