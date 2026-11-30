@@ -298,8 +298,8 @@ const Hunter = (() => {
     const canDash = st == 11 && kind == 'omni' && !SP.frozen && typeof a.marcelDash === 'function' &&
       window.player.ir.soulEnergy?.gte?.(window.player.ir.dashCost) &&
       Date.now() - (s.lastDash || 0) >= (s.dashCooldown || 1000) / (a.shipStats.attackSpeed || 1) && !(s.dashFrames > 0) &&
-      // „Souled Energy”: Soul Energy to cel wyzwania — dash tylko w opałach (HP statku < 50%)
-      !(window.inChallenge?.("anl", 16) && Number(window.player.ir.shipHealth) > 0.5 * Number(window.player.ir.shipHealthMax));
+      // „Souled Energy”: Soul Energy to cel wyzwania — żadnego dasha
+      !window.inChallenge?.("anl", 16);
     const dashCands = canDash && (SP.any || T.length) ? ring16.map(h => [Math.sign(Math.round(Math.cos(h) * 2)), Math.sign(Math.round(Math.sin(h) * 2)), 1, h]) : [];
     const invNow = Math.ceil((a.shipHitInvuln || 0) / (1000 / 60));
     let contPlan = null;
