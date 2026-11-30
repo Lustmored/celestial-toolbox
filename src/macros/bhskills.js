@@ -37,6 +37,7 @@ function classify(def, flip, id) {
 // Tracą incremental energy bez zwrotu w mnożniku: Prestige (zeruje też ulepszenia), Mend (połowa), Bloodthirsty Spear Noxa.
 // Upgrade zostaje — kosztuje mało (3·(n+1)^0,8), a mnożnik przyrostu rośnie na stałe; bez niego softcap (od 80) zabija wzrost.
 const IE_SPENDERS = new Set(["creation_prestige", "creation_mend", "nox_bloodthirstySpear"]);
+const iePrest = { key: null, n: 0 }; // ile Prestige w bieżącym podejściu do wyzwania
 
 const mem = { autoOff: new Set(), hp: null, t: 0, dps: 0, fightStart: 0, fightAvg: 6, lastId: "none" };
 
@@ -70,6 +71,7 @@ export const bhSkills = {
     { key: "healPct", label: "Leczenie: gdy ktoś ma mniej HP niż (%)", type: "number", default: 75, min: 0, max: 100, step: 5 },
     { key: "bossReserve", label: "Trzymaj buffy i samo-stuny na bossa (co 25)", type: "bool", default: true },
     { key: "ieUpgStop", label: "Wyzwanie Incremented Energy: Upgrade Creation tylko poniżej tylu incremental energy (potem zbieranie do celu)", type: "number", default: 120, min: 0, step: 10 },
+    { key: "iePrest", label: "…i tyle razy Prestige Creation na początku podejścia", type: "number", default: 2, min: 0, step: 1 },
     { key: "disableAuto", label: "Wyłączaj Auto gry dla umiejętności (przywraca po wyłączeniu makra)", type: "bool", default: true },
   ],
   available: () => Boolean(window.layers.bh?.clickables?.["C0-Skill-0"] && getBHA()),
@@ -124,6 +126,7 @@ export const bhSkills = {
 
     const clicked = [];
     const ieChal = Boolean(window.inChallenge?.("anl", 15));
+    if (ieChal) { const k = String(window.player.anl.challenges[15]); if (iePrest.key !== k) { iePrest.key = k; iePrest.n = 0; } } else iePrest.key = null;
     for (let i = 0; i < 3; i++) {
       const ch = bh.characters[i];
       if (!ch || ch.id === "none" || num(ch.health) <= 0) continue;
@@ -135,6 +138,14 @@ export const bhSkills = {
         if (cls === "skip") continue;
         // Wyzwanie labiryntu „Incremented Energy”: cel to incremental energy Creation — nie klikamy tego, co ją zużywa.
         if (ieChal && sk.id === "creation_upgrade" && num(window.player.creation?.incrementalEnergy) >= ctx.p.ieUpgStop) continue;
+        // Prestige: kilka razy na początku podejścia (trwały mnożnik ×(0,25·√p + 1)), potem już nie — zeruje energię i ulepszenia.
+        if (ieChal && sk.id === "creation_prestige" && iePrest.n < ctx.p.iePrest && num(window.player.creation?.incrementalEnergy) < ctx.p.ieUpgStop) {
+          const C = window.layers.bh.clickables[`C${i}-Skill-${j}`];
+          if (ctx.p.disableAuto && sk.auto) { sk.auto = false; mem.autoOff.add(`${i}:${j}`); }
+          let ok = false; try { ok = num(sk.cooldown) >= num(sk.cooldownMax) && Boolean(C?.canClick.call(C)); } catch {}
+          if (ok) { C.onClick.call(C); iePrest.n++; clicked.push("Prestige"); ctx.did(); }
+          continue;
+        }
         if (ieChal && IE_SPENDERS.has(sk.id)) { if (ctx.p.disableAuto && sk.auto) { sk.auto = false; mem.autoOff.add(`${i}:${j}`); } continue; }
         if (ctx.p.disableAuto && sk.auto) { sk.auto = false; mem.autoOff.add(`${i}:${j}`); }
         const cdMax = num(sk.cooldownMax);
