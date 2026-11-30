@@ -31,6 +31,7 @@ export const radiationCollector = {
     { key: "heart", label: "Heart radiation (reset)", type: "bool", default: false },
     { key: "hope", label: "Hope radiation (reset Starmetal)", type: "bool", default: false },
     { key: "rage", label: "Rage radiation (reset Starmetal ×60)", type: "bool", default: false },
+    { key: "discoColor", label: "Wyzwanie Discolored: zbieraj też kolorowe (każda zeruje niższe i dark radiation)", type: "bool", default: false },
     { key: "deadly", label: "Labirynt: klikaj deadly radiation (niekliknięta zadaje 100 obrażeń magicznych postaci w BH)", type: "bool", default: true },
     { key: "smart", label: "Tryb automatyczny: sam włącza/wyłącza radiacje z resetem wg zysku (i ich pojawianie się w grze — Particle Toggle)", type: "bool", default: true },
     { key: "passiveOff", label: "…bez resetów radiacji, które gra już daje pasywnie (1%/s z kamieni milowych essence)", type: "bool", default: true },
@@ -108,6 +109,7 @@ export const radiationCollector = {
       notes.push(`${k} ${window.format(g)} po ${el.toFixed(0)} s` + (peakOk[k] ? " → szczyt" : ""));
     }
     const list = [];
+    const discolored = Boolean(window.inChallenge?.("anl", 11));
     for (const id of Object.keys(window.particles ?? {})) {
       const p = window.particles[id];
       if (!p || typeof p.onClick !== "function") continue;
@@ -119,6 +121,9 @@ export const radiationCollector = {
       if (SKIP.test(img)) continue;
       const kind = Object.keys(RESET).find(k => RESET[k].test(img));
       if (kind ? !want[kind] : !PLAIN.test(img)) continue;
+      // Wyzwanie „Discolored”: każda zebrana kolorowa radiacja zeruje wszystkie niższe, łącznie z dark radiation
+      // (cel wyzwania) — kolorowe tylko, gdy to włączysz.
+      if (!kind && discolored && !/(dark|ascended)Radiation\.png/.test(img) && !ctx.p.discoColor) continue;
       if ((kind === "hope" || kind === "rage") && !peakOk[kind]) continue;
       list.push(p);
     }
