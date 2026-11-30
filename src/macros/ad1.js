@@ -3,6 +3,7 @@
 // Radiacje „prestiżowe” (time, space, mind, heart, hope, rage) robią reset (np. time: czas Eclipse → 1 s, dark i kolorowa
 // radiacja oraz buyables Aniciffo → 0), więc każdą włącza się osobno. Deadly radiation z walk w labiryncie — klikana (chroni drużynę).
 const SKIP = /deadlyRadiation|clock\.png/;
+const DISCO = ["red", "orange", "yellow", "green", "blue", "violet"];
 const PLAIN = /(dark|red|orange|yellow|green|blue|violet|ascended)Radiation\.png/;
 const RESET = { time: /time\d\.png/, space: /space\.png/, mind: /mind\.png/, heart: /heart\.png/, hope: /hope\.png/, rage: /rage\.png/ };
 const order = img => { const m = /time(\d)\.png/.exec(img); return m ? Number(m[1]) : 0; };
@@ -31,7 +32,7 @@ export const radiationCollector = {
     { key: "heart", label: "Heart radiation (reset)", type: "bool", default: false },
     { key: "hope", label: "Hope radiation (reset Starmetal)", type: "bool", default: false },
     { key: "rage", label: "Rage radiation (reset Starmetal ×60)", type: "bool", default: false },
-    { key: "discoColor", label: "Wyzwanie Discolored: zbieraj też kolorowe (każda zeruje niższe i dark radiation)", type: "bool", default: false },
+    { key: "discoPct", label: "Wyzwanie Discolored: kolor zbieraj, gdy przyrośnie o ≥ tyle % (bo zeruje niższe i dark radiation)", type: "number", default: 100, min: 1, step: 10 },
     { key: "deadly", label: "Labirynt: klikaj deadly radiation (niekliknięta zadaje 100 obrażeń magicznych postaci w BH)", type: "bool", default: true },
     { key: "smart", label: "Tryb automatyczny: sam włącza/wyłącza radiacje z resetem wg zysku (i ich pojawianie się w grze — Particle Toggle)", type: "bool", default: true },
     { key: "passiveOff", label: "…bez resetów radiacji, które gra już daje pasywnie (1%/s z kamieni milowych essence)", type: "bool", default: true },
@@ -109,7 +110,7 @@ export const radiationCollector = {
       notes.push(`${k} ${window.format(g)} po ${el.toFixed(0)} s` + (peakOk[k] ? " → szczyt" : ""));
     }
     const list = [];
-    const discolored = Boolean(window.inChallenge?.("anl", 11));
+    const discolored = Boolean(window.inChallenge?.("anl", 11)), discoCands = [];
     for (const id of Object.keys(window.particles ?? {})) {
       const p = window.particles[id];
       if (!p || typeof p.onClick !== "function") continue;
@@ -121,11 +122,30 @@ export const radiationCollector = {
       if (SKIP.test(img)) continue;
       const kind = Object.keys(RESET).find(k => RESET[k].test(img));
       if (kind ? !want[kind] : !PLAIN.test(img)) continue;
-      // Wyzwanie „Discolored”: każda zebrana kolorowa radiacja zeruje wszystkie niższe, łącznie z dark radiation
-      // (cel wyzwania) — kolorowe tylko, gdy to włączysz.
-      if (!kind && discolored && !/(dark|ascended)Radiation\.png/.test(img) && !ctx.p.discoColor) continue;
+      // Wyzwanie „Discolored”: zebranie koloru zeruje wszystkie niższe (łącznie z dark radiation). Kolory zbieramy od góry
+      // (violet → … → red), tylko gdy stać nas na niego i jego przyrost jest wart utraty niższych — patrz discoPick niżej.
+      if (!kind && discolored) { const col = DISCO.find(c => img.includes(c + "Radiation.png")); if (col) { discoCands.push({ p, col }); continue; } }
       if ((kind === "hope" || kind === "rage") && !peakOk[kind]) continue;
       list.push(p);
+    }
+    if (discoCands.length) {
+      // Najwyższy kolor, na który stać (niższa waluta ≥ koszt) i który przyrośnie o ≥ discoPct% tego, co masz.
+      // Gdy dark radiation już osiągnęło cel wyzwania — żadnych kolorów (zerowałyby postęp).
+      const R = window.player.ani.radiation, D = window.Decimal;
+      const goal = window.layers.anl?.challenges?.[11]?.goal?.();
+      const done = goal && new D(window.player.ani.darkRadiation).gte(goal);
+      let pick = null;
+      for (let i = DISCO.length - 1; i >= 0 && !done; i--) {
+        const col = DISCO[i], c = discoCands.find(x => x.col === col);
+        if (!c || !R[col]) continue;
+        const low = i === 0 ? window.player.ani.darkRadiation : R[DISCO[i - 1]].amount;
+        if (new D(low).lt(R[col].cost)) continue;
+        const have = new D(R[col].amount), get = new D(R[col].toGet);
+        if (have.gt(0) && get.lt(have.mul(ctx.p.discoPct / 100))) continue;
+        pick = c.p; break;
+      }
+      if (pick) list.unshift(pick); // kolor najpierw, dark po nim (kolor i tak zeruje dark)
+      notes.push("Discolored" + (done ? ": cel osiągnięty — bez kolorów" : pick ? ` → ${discoCands.find(x => x.p === pick).col}` : ""));
     }
     list.sort((a, b) => order(String(a.image)) - order(String(b.image)));
     // Mind i heart: gra robi reset tylko, gdy licznik jest DOKŁADNIE równy wymaganiu (eq). Kilka kliknięć w jednym ticku
