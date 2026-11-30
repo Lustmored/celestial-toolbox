@@ -2,7 +2,7 @@
 // Strzela autoshoot gry (player.ir.autoShoot); bot niczego nie dodaje ani nie zmienia w stanie gry poza wciśniętymi klawiszami.
 
 const Hunter = (() => {
-  const CFG = { horizon: 40, margin: 14, turnFrames: 12, standoffMax: 260, scan: 700, allowMouse: false, aimNear: 1500, aimFar: 400, softW: 80, softR: 8, orbW: 3000, autoUpgrade: true, chaseAcc: 0.2, crossW: 400, crossR: 450 };
+  const CFG = { horizon: 40, margin: 14, turnFrames: 12, standoffMax: 260, scan: 700, allowMouse: false, aimNear: 1500, aimFar: 400, softW: 80, softR: 8, orbW: 3000, autoUpgrade: true, chaseAcc: 0.2, crossW: 400, crossR: 450, dashPen: 25000 };
   const KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
   const KIND = { 0: 'rot', 1: 'rot', 2: 'rot', 4: 'rot', 6: 'rot', 9: 'rot', 10: 'rot', 5: 'omni', 8: 'omni', 11: 'omni', 3: 'mouse', 7: 'mouse' };
   let enabled = false, watchdog = null, target = null, lastPlan = null;
@@ -68,13 +68,21 @@ const Hunter = (() => {
     omni: { // c = [A(-1)/D(+1), W(-1)/S(+1)]; lerp 0.16 toward maxSpeed, x0.995 (arena.js 2481-2542)
       cands: () => grid9,
       init: s => ({ x: 0, y: 0, vx: s.vx || 0, vy: s.vy || 0 }),
-      step(q, [ix, iy], t, c) {
-        const mx = (c.s.maxVelocity || 3.5) + c.ms, len = Math.hypot(ix, iy) || 1;
-        q.vx += ((ix ? ix / len * mx : 0) - q.vx) * 0.16; q.vy += ((iy ? iy / len * mx : 0) - q.vy) * 0.16;
-        q.vx *= 0.995; q.vy *= 0.995; q.x += q.vx; q.y += q.vy;
+      step(q, [ix, iy, dash, dang], t, c) {
+        // Marcel (11): dash = impuls (36 + 3,5·ruch)·dashSpeed w stronę kursora, potem 16 klatek wyhamowania ×0,96 (arena.js 1640, 2502)
+        if (dash && t == 1) { q.vx = Math.cos(dang) * c.dashSp; q.vy = Math.sin(dang) * c.dashSp; q.dash = 16; }
+        if (q.dash > 0) { q.dash--; q.vx *= 0.96; q.vy *= 0.96; }
+        else {
+          const mx = (c.s.maxVelocity || 3.5) + c.ms, len = Math.hypot(ix, iy) || 1;
+          q.vx += ((ix ? ix / len * mx : 0) - q.vx) * 0.16; q.vy += ((iy ? iy / len * mx : 0) - q.vy) * 0.16;
+          q.vx *= 0.995; q.vy *= 0.995;
+        }
+        q.x += q.vx; q.y += q.vy;
       },
       aimCost: () => 0, // gun/laser/knife follow the mouse, independent of movement
-      apply(a, [ix, iy], c) {
+      horizon: 50, // bomby krzyżowe Aniciffo wybuchają po 45 klatkach — horyzont musi je obejmować
+      apply(a, [ix, iy, dash, dang], c) {
+        if (dash && typeof a.marcelDash === 'function') a.marcelDash(a.canvasWidth / 2 + Math.cos(dang) * 200, a.canvasHeight / 2 + Math.sin(dang) * 200);
         a.keys.KeyA = ix < 0; a.keys.KeyD = ix > 0; a.keys.KeyW = iy < 0; a.keys.KeyS = iy > 0;
         if (CFG.allowMouse && c.target) { const k = Math.min(1, 300 / (c.tDist || 1)); mouseTo(a, Math.cos(c.aimAng) * c.tDist * k, Math.sin(c.aimAng) * c.tDist * k); }
       },
@@ -104,6 +112,106 @@ const Hunter = (() => {
     },
   };
 
+  // Zagrożenia z niestandardową trajektorią. Zwraca { any, frozen, start() } — start() daje funkcję (q, t, inv) → koszt,
+  // ze stanem na jeden symulowany manewr (np. czy cios po dashu bossa już padł).
+  const HIT = t => 1e5 / (1 + t * 0.1);
+  function buildSpecial(a, s, rel, shipR) {
+    const W = a.width, H = a.height, beams = [], rings = [], slashes = [], rushes = [], knives = [];
+    let frozen = false;
+    const knifePath = (b, delay, N) => { // replika SB_projectiles.marcelKnife.tick + ruch pocisku
+      const [x0, y0] = rel(b); let x = x0, y = y0, sp = b.currentSpeed || 0, ph = b.knifePhase || 0, pt = b.phaseTimer || 0;
+      const out = [[x, y]];
+      for (let t = 1; t <= N; t++) {
+        if (delay > 0) { delay--; out.push([x, y]); continue; }
+        pt++;
+        if (ph === 0) { sp *= 0.9; if (pt >= 20 || sp < 0.8) { ph = 1; pt = 0; sp = 0; } }
+        else if (ph === 1) { if (pt >= 10) { ph = 2; pt = 0; } }
+        else sp = Math.min(b.maxSpeed || 24, sp + 2);
+        x += Math.cos(b.ang) * sp; y += Math.sin(b.ang) * sp; out.push([x, y]);
+      }
+      return out;
+    };
+    const N = 60;
+    for (const b of a.bullets) if ((b.isKnife || b.type === 'marcelKnife') && b.fromEnemy && !b._hitPlayer) knives.push({ p: knifePath(b, b.suspended ? 1e9 : 0, N), r: (b.radius || 7) + shipR + CFG.margin });
+    for (const e of a.enemies) {
+      if (e._pausedBoss) continue;
+      const [ex, ey] = rel(e);
+      for (const bomb of e.gridBombs || []) { // krzyż dwóch nieskończonych wiązek przez bombę; aktywny 20 klatek po zapłonie
+        if (bomb.hitPlayer && !(bomb.fuse > 0)) continue;
+        const [bx, by] = rel(bomb), t0 = bomb.fuse > 0 ? bomb.fuse + 1 : 1, t1 = bomb.fuse > 0 ? bomb.fuse + 20 : bomb.detonating;
+        beams.push({ bx, by, vx: bomb.vx || 0, vy: bomb.vy || 0, ang: bomb.angle || 0, t0, t1, hw: 14 + 14 + CFG.margin });
+      }
+      for (const w of e.shockwaves || []) { // rozszerzający się pierścień; dash (prędkość ≥ 16) przez niego przelatuje
+        if (w.hitPlayer || w.passedShip) continue;
+        const [wx, wy] = rel(w);
+        rings.push({ wx, wy, r: w.radius, sp: w.speed || 0, life: w.life ?? 999, max: w.maxRadius ?? 1e9, hw: (w.thickness || 20) / 2 + 14 + CFG.margin / 2 });
+      }
+      for (const k of e.suspendedKnives || []) knives.push({ p: knifePath(k, Math.max(0, (e.attackTimer || 0) - 1), N), r: (k.radius || 7) + shipR + CFG.margin });
+      if (e.currentAttack === 'timeStop' && e.frozenPlayerPos) frozen = true;
+      // Aniciffo: dash z cięciem — namierzanie do klatki 27 licznika, potem lot 48 px/kl. (×0,988); cios przy zbliżeniu < 110
+      // albo na końcu (licznik 11): trafia, gdy statek < 215 px i w łuku ±1,5 rad przed bossem.
+      if (e.currentAttack === 'dashSlash' && e.attackTimer > 10 && !e.slashHit)
+        slashes.push({ ex, ey, vx: e.vx || 0, vy: e.vy || 0, timer: e.attackTimer, aim: e.aimAng || 0, launched: e.attackTimer <= 26, speed: 48, launchAt: 27, decay: 0.988 });
+      // Klon Marcela: szarża 42 px/kl. po namierzaniu (licznik 33) — groźny sam kontakt z ciałem
+      if (e.currentAttack === 'dash' && e.attackTimer > 14 && e.boss)
+        rushes.push({ ex, ey, vx: e.vx || 0, vy: e.vy || 0, timer: e.attackTimer, aim: e.aimAng || 0, launched: e.attackTimer <= 32, r: (e.radius || 32) + shipR + CFG.margin });
+    }
+    const any = beams.length + rings.length + slashes.length + rushes.length + knives.length > 0;
+    const start = () => {
+      const sl = slashes.map(o => ({ ...o, x: o.ex, y: o.ey, done: false }));
+      const ru = rushes.map(o => ({ ...o, x: o.ex, y: o.ey }));
+      return (q, t, inv, acc) => {
+        let cost = 0;
+        const hit = h => { cost += h; if (acc) acc.hit += h; };
+        const sp = Math.hypot(q.vx || 0, q.vy || 0);
+        for (const b of beams) {
+          const dec = (1 - Math.pow(0.92, Math.min(t, 40))) / 0.08, px = b.bx + b.vx * dec, py = b.by + b.vy * dec;
+          if (t < b.t0 || t > b.t1 || inv) continue;
+          const dx = q.x - px, dy = q.y - py, ca = Math.cos(b.ang), sa = Math.sin(b.ang);
+          const p1 = Math.abs(-dx * sa + dy * ca), p2 = Math.abs(dx * ca + dy * sa), d = Math.min(p1, p2) - b.hw;
+          if (d < 0) hit(HIT(t)); else cost += CFG.softW * Math.exp(-d / CFG.softR);
+        }
+        for (const r of rings) {
+          if (t > r.life) continue;
+          const R = r.r + r.sp * t; if (R > r.max) continue;
+          const d = Math.abs(Math.hypot(q.x - r.wx, q.y - r.wy) - R) - r.hw;
+          if (d < 0 && !inv && sp < 16) hit(HIT(t));
+        }
+        for (const k of knives) {
+          const p = k.p[Math.min(t, k.p.length - 1)], d = Math.hypot(q.x - p[0], q.y - p[1]) - k.r;
+          if (!inv) { if (d < 0) hit(HIT(t)); else cost += CFG.softW * Math.exp(-d / CFG.softR); }
+        }
+        for (const o of sl) { // symulacja bossa klatka po klatce (licznik maleje o 1/kl.)
+          if (o.done) continue;
+          const timer = o.timer - t;
+          if (!o.launched) {
+            o.vx *= 0.8; o.vy *= 0.8;
+            if (timer + 1 === o.launchAt) { o.aim = Math.atan2(q.y - o.y, q.x - o.x); o.vx = Math.cos(o.aim) * o.speed; o.vy = Math.sin(o.aim) * o.speed; o.launched = true; }
+          } else if (timer > 10) { o.vx *= o.decay; o.vy *= o.decay; }
+          o.x += o.vx; o.y += o.vy;
+          if (o.launched && timer <= 26 && timer > 10) {
+            const dx = q.x - o.x, dy = q.y - o.y, d = Math.hypot(dx, dy);
+            if (d < 110 || timer === 11) {
+              o.done = true;
+              if (!inv && d < 215 + CFG.margin && Math.abs(angDiff(Math.atan2(dy, dx), o.aim)) < 1.5 + 0.1) hit(HIT(t));
+            }
+          }
+          if (timer <= 10) o.done = true;
+        }
+        for (const o of ru) {
+          const timer = o.timer - t;
+          if (timer <= 14) continue;
+          if (!o.launched) { o.vx *= 0.84; o.vy *= 0.84; if (timer + 1 === 33) { o.aim = Math.atan2(q.y - o.y, q.x - o.x); o.vx = Math.cos(o.aim) * 42; o.vy = Math.sin(o.aim) * 42; o.launched = true; } }
+          else { o.vx *= 0.96; o.vy *= 0.96; }
+          o.x += o.vx; o.y += o.vy;
+          if (!inv && Math.hypot(q.x - o.x, q.y - o.y) < o.r) hit(HIT(t));
+        }
+        return cost;
+      };
+    };
+    return { any, frozen, start };
+  }
+
   function hunterTick() {
     const a = getArena();
     if (!a || !a.ship || !a.running) return;
@@ -127,6 +235,7 @@ const Hunter = (() => {
     }
     for (const b of a.bullets) {
       if (!(b.fromEnemy || b.vampireSpear) || b._hitPlayer) continue;
+      if (b.isKnife || b.type === 'marcelKnife') continue; // noże Marcela mają własny tor (zwalniają, stoją, przyspieszają) — w buildSpecial
       let vx = b.vx || 0, vy = b.vy || 0;
       if (b.homing) { // pursuit assumption: homing bullets keep their speed but head straight at us
         const [x, y] = rel(b), d = Math.hypot(x, y) || 1, sp = Math.hypot(vx, vy);
@@ -139,6 +248,9 @@ const Hunter = (() => {
       if (typeof w.ang !== 'number' || !w.length) continue;
       for (let d = 0; d <= w.length; d += 30) add({ x: w.x + Math.cos(w.ang) * d, y: w.y + Math.sin(w.ang) * d }, (w.width || 2) / 2 + 4, 0.4);
     }
+
+    // ---- Ataki specjalne bossów/wrogów labiryntu, których nie ma w arena.bullets (msb.js, msb2.js):
+    const SP = buildSpecial(a, s, rel, shipR);
 
     // ---- XP orby: lecą do statku 2 px/klatkę i znikają po 600 klatkach (arena.js 2939-2958, 3086-3092).
     // Gdy bot ucieka, orby nie nadążają i przepadają — więc w ocenie manewru karzemy utratę orbów.
@@ -164,7 +276,8 @@ const Hunter = (() => {
 
     const bSpeed = st == 8 ? 1e9 : st == 5 ? 14 + ms : st == 11 ? 16 + ms : ({ 4: 25, 6: 20, 9: 12, 10: 20 }[st] || 10) * (ms || 1);
     const range = st == 8 ? 750 : st == 4 ? 600 : Math.min(bSpeed * 60, 900); // bullets live 60 frames
-    const c = { a, s, st, ms, target, range, tDist: 0, aimAng: s.angle || 0 };
+    const c = { a, s, st, ms, target, range, tDist: 0, aimAng: s.angle || 0,
+      dashSp: (36 + (a.shipStats.moveSpeed || 1) * 3.5) * (a.shipStats.dashSpeed || 1) };
     if (ram) c.aimTargets = pool.slice().sort((p, q) => tScore(p) - tScore(q)).slice(0, 3)
       .map(e => { const [x, y] = rel(e); return { x, y, vx: e.vx || 0, vy: e.vy || 0 }; });
     let tx = 0, ty = 0, standoff = 0;
@@ -180,7 +293,15 @@ const Hunter = (() => {
     let bestC = null, bestCost = Infinity;
     // Kontynuacja poprzedniego planu (MPC z pamięcią): bez tego bot co klatkę zmienia zdanie i „drga” na A/D.
     let cands = ctl.cands(c);
-    if (kind == 'rot' && lastPlan && lastPlan[2] > 1) cands = cands.concat([[lastPlan[0], lastPlan[1], lastPlan[2] - 1, lastPlan[3]]]);
+    // Marcel: dash jako manewr ratunkowy — 16 kierunków; daje ~21 klatek nietykalności (shipHitInvuln 350 ms)
+    // i przelatuje przez fale uderzeniowe. Kosztuje Soul Energy, więc w ocenie ma karę i wygrywa tylko, gdy inaczej będzie trafienie.
+    const canDash = st == 11 && kind == 'omni' && !SP.frozen && typeof a.marcelDash === 'function' &&
+      window.player.ir.soulEnergy?.gte?.(window.player.ir.dashCost) &&
+      Date.now() - (s.lastDash || 0) >= (s.dashCooldown || 1000) / (a.shipStats.attackSpeed || 1) && !(s.dashFrames > 0);
+    const dashCands = canDash && (SP.any || T.length) ? ring16.map(h => [Math.sign(Math.round(Math.cos(h) * 2)), Math.sign(Math.round(Math.sin(h) * 2)), 1, h]) : [];
+    const invNow = Math.ceil((a.shipHitInvuln || 0) / (1000 / 60));
+    let contPlan = null;
+    if (kind == 'rot' && lastPlan && lastPlan[2] > 1) { contPlan = [lastPlan[0], lastPlan[1], lastPlan[2] - 1, lastPlan[3]]; cands = cands.concat([contPlan]); }
     // Strzelcy w pobliżu: do kosztu dochodzi „bycie między wrogami” (ostrzał z dwóch stron, którego pocisków jeszcze nie ma).
     const shooters = ram ? [] : a.enemies.filter(e => alive(e) && !e._pausedBoss).map(e => { const [x, y] = rel(e); return { x, y, vx: e.vx || 0, vy: e.vy || 0 }; })
       .filter(e => Math.hypot(e.x, e.y) < CFG.crossR + 300);
@@ -193,8 +314,12 @@ const Hunter = (() => {
       }
       return n > 1 ? CFG.crossW * (n - Math.hypot(sx, sy)) : 0; // 0 gdy wszyscy z jednej strony, rośnie, gdy otaczają
     };
-    for (const cand of cands) {
-      const q = ctl.init(s); let cost = 0, aimSum = 0;
+    let bestHit = 0;
+    const evalCands = list => { for (const cand of list) {
+      const isDash = kind == 'omni' && cand[2] === 1;
+      const q = ctl.init(s); let cost = isDash ? CFG.dashPen : 0, aimSum = 0;
+      const inv = Math.max(invNow, isDash ? 21 : 0);
+      const spc = SP.start(), acc = { hit: 0 };
       const sim = T.map(th => th.chase ? { x: th.x, y: th.y, vx: th.vx, vy: th.vy } : null);
       const orbs = O.map(o => ({ x: o.x, y: o.y, timer: o.timer, got: false }));
       for (let t = 1; t <= N; t++) {
@@ -205,7 +330,9 @@ const Hunter = (() => {
           if (d < 30) { o.got = true; continue; }
           if (d > 5) { o.x += dx / d * 2; o.y += dy / d * 2; }
         }
+        cost += spc(q, t, t <= inv, acc);
         for (let i = 0; i < T.length; i++) {
+          if (t <= inv) break; // nietykalność (dash / świeże trafienie) — zwykłe zagrożenia nic nie robią
           const th = T[i], m = sim[i];
           let px, py;
           if (m) {
@@ -214,7 +341,8 @@ const Hunter = (() => {
             m.x += m.vx; m.y += m.vy; px = m.x; py = m.y;
           } else { px = th.x + th.vx * t; py = th.y + th.vy * t; }
           const d = Math.hypot(px - q.x, py - q.y) - th.r;
-          cost += d < 0 ? th.w * 1e5 / (1 + t * 0.1) : th.w * CFG.softW * Math.exp(-d / CFG.softR) / (1 + t * 0.05);
+          if (d < 0) { const h = th.w * 1e5 / (1 + t * 0.1); cost += h; acc.hit += h; }
+          else cost += th.w * CFG.softW * Math.exp(-d / CFG.softR) / (1 + t * 0.05);
         }
         if (target && ram) { const ex = tx + (target.vx || 0) * t - q.x, ey = ty + (target.vy || 0) * t - q.y; q.minD = Math.min(q.minD ?? 1e9, Math.hypot(ex, ey)); }
         if (target && ctl.aimCost) {
@@ -238,9 +366,13 @@ const Hunter = (() => {
         cost += CFG.orbW * urg * (d / 250);
         if (d > 2 * (o.timer - N)) cost += CFG.orbW * urg; // nie zdąży dolecieć — przepadnie
       }
-      if (cand === cands[cands.length - 1] && cands.length > ctl.cands(c).length) cost *= 0.9; // premia za trzymanie się planu
-      if (cost < bestCost) { bestCost = cost; bestC = cand; }
-    }
+      if (cand === contPlan) cost *= 0.9; // premia za trzymanie się planu
+      if (cost < bestCost) { bestCost = cost; bestC = cand; bestHit = acc.hit; }
+    } };
+    evalCands(cands);
+    // Dash rozważamy tylko wtedy, gdy najlepszy zwykły manewr i tak kończy się trafieniem w najbliższych ~30 klatkach
+    // (inaczej bot marnowałby Soul Energy np. na szybsze zbieranie orbów XP).
+    if (dashCands.length && bestHit >= CFG.dashPen) evalCands(dashCands);
     lastPlan = kind == 'rot' ? bestC : null;
     ctl.apply(a, bestC, c);
   }
