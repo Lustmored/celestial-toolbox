@@ -380,22 +380,48 @@ export const arenaFollowScroll = {
 // (biała) strona: jasny błysk. Gra co tick ustawia zmienną --background na <body>; dokładamy pod obraz drugą warstwę
 // — ciemny gradient — który rysuje się natychmiast, więc zamiast błysku widać przez moment ciemne tło.
 let bgOrig = null;
+// Duże obrazki tła zmniejszamy raz do szerokości BG_MAX_W i podstawiamy jako blob, rozciągnięty do oryginalnego rozmiaru
+// (wygląd ten sam — oryginał i tak jest rozmyty — a dekodowanie i pamięć kilka razy mniejsze). Do czasu przeliczenia: oryginał.
+const BG_MAX_W = 1920, bgCache = new Map();
+function smallBg(src) {
+  const c = bgCache.get(src);
+  if (c) return c.css ?? null;
+  const entry = { css: null };
+  bgCache.set(src, entry);
+  const img = new Image();
+  img.onload = () => {
+    const W = img.naturalWidth, H = img.naturalHeight;
+    if (W <= BG_MAX_W) return;
+    const w = BG_MAX_W, h = Math.round(H * BG_MAX_W / W);
+    const cv = document.createElement("canvas");
+    cv.width = w; cv.height = h;
+    const g = cv.getContext("2d");
+    g.imageSmoothingQuality = "high";
+    g.drawImage(img, 0, 0, w, h);
+    cv.toBlob(b => { if (b) entry.css = `url(${URL.createObjectURL(b)}) 0 0 / ${W}px ${H}px`; }, "image/png");
+  };
+  img.src = src;
+  return null;
+}
 const BG_FALLBACK = ", linear-gradient(#0b0710, #0b0710)";
 export const bgNoFlash = {
   id: "tweak-bg-no-flash",
-  name: "Bez jasnego błysku przy przełączaniu zakładek (tła-obrazki)",
+  name: "Tła-obrazki: bez jasnego błysku i lżejsze",
   group: "Wygląd",
   toggle: true,
   description:
     "Gdy zakładka ma tło z obrazka (np. AD1 w SMA), pod obrazek podkłada ciemny kolor. Przy wejściu na zakładkę przeglądarka " +
-    "musi czasem zdekodować obrazek od nowa — zamiast białego błysku widać wtedy przez chwilę ciemne tło. Tylko wygląd.",
+    "musi czasem zdekodować obrazek od nowa — zamiast białego błysku widać wtedy przez chwilę ciemne tło. Do tego obrazki szersze " +
+    "niż 1920 px (tło AD1 ma 3840×2160) zmniejsza raz do 1920 px i rozciąga z powrotem — wygląda tak samo, a zajmuje ~4× mniej pamięci. Tylko wygląd.",
   available: () => Boolean(document.body),
   onEnable() {
     const st = document.body.style;
     if (bgOrig) return;
     bgOrig = st.setProperty;
     st.setProperty = function (name, value, prio) {
-      if (name === "--background" && typeof value === "string" && value.includes("url(") && !value.includes(BG_FALLBACK)) value += BG_FALLBACK;
+      if (name === "--background" && typeof value === "string" && value.includes("url(") && !value.includes(BG_FALLBACK)) {
+        value = value.replace(/url\((['"]?)([^)'"]+)\1\)/g, (m, q, src) => smallBg(src) ?? m) + BG_FALLBACK;
+      }
       return bgOrig.call(this, name, value, prio);
     };
   },
