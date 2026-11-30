@@ -297,7 +297,9 @@ const Hunter = (() => {
     // i przelatuje przez fale uderzeniowe. Kosztuje Soul Energy, więc w ocenie ma karę i wygrywa tylko, gdy inaczej będzie trafienie.
     const canDash = st == 11 && kind == 'omni' && !SP.frozen && typeof a.marcelDash === 'function' &&
       window.player.ir.soulEnergy?.gte?.(window.player.ir.dashCost) &&
-      Date.now() - (s.lastDash || 0) >= (s.dashCooldown || 1000) / (a.shipStats.attackSpeed || 1) && !(s.dashFrames > 0);
+      Date.now() - (s.lastDash || 0) >= (s.dashCooldown || 1000) / (a.shipStats.attackSpeed || 1) && !(s.dashFrames > 0) &&
+      // „Souled Energy”: Soul Energy to cel wyzwania — dash tylko w opałach (HP statku < 50%)
+      !(window.inChallenge?.("anl", 16) && Number(window.player.ir.shipHealth) > 0.5 * Number(window.player.ir.shipHealthMax));
     const dashCands = canDash && (SP.any || T.length) ? ring16.map(h => [Math.sign(Math.round(Math.cos(h) * 2)), Math.sign(Math.round(Math.sin(h) * 2)), 1, h]) : [];
     const invNow = Math.ceil((a.shipHitInvuln || 0) / (1000 / 60));
     let contPlan = null;
@@ -410,10 +412,13 @@ const Hunter = (() => {
     const P = window.UPGRADE_POOL || (typeof UPGRADE_POOL !== 'undefined' ? UPGRADE_POOL : null);
     if (!R || !P) return;
     let bi = -1, bk = null;
+    const soulChal = Boolean(window.inChallenge?.("anl", 16));
     a.upgradeChoices.forEach((id, i) => {
       const u = P[id]; if (!u) return;
       const rs = -(R[u.rarity] ? R[u.rarity].score : 0);
-      const key = CFG.upgMode === 'push' ? [isJunk(id) ? 1 : 0, rs, pushPrio(id)] : [0, rs, upgPrio(id)];
+      let key = CFG.upgMode === 'push' ? [isJunk(id) ? 1 : 0, rs, pushPrio(id)] : [0, rs, upgPrio(id)];
+      // Wyzwanie labiryntu „Souled Energy”: cel 200 Soul Energy, a limit bazowo 100 — najpierw pojemność, potem przyrost.
+      if (soulChal) { const k = id.toLowerCase(); key = [k.includes('soulenergycap') || k.includes('soulparagon') ? -2 : k.includes('soulenergygain') ? -1 : key[0], key[1], key[2]]; }
       if (!bk || key[0] < bk[0] || (key[0] == bk[0] && (key[1] < bk[1] || (key[1] == bk[1] && key[2] < bk[2])))) { bk = key; bi = i; }
     });
     if (bi < 0) return;
