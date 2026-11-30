@@ -69,6 +69,7 @@ export const bhSkills = {
     { key: "stunMargin", label: "Samo-stun: trafienie po spawnie z zapasem (s)", type: "number", default: 0.3, min: 0, step: 0.1 },
     { key: "healPct", label: "Leczenie: gdy ktoś ma mniej HP niż (%)", type: "number", default: 75, min: 0, max: 100, step: 5 },
     { key: "bossReserve", label: "Trzymaj buffy i samo-stuny na bossa (co 25)", type: "bool", default: true },
+    { key: "ieUpgStop", label: "Wyzwanie Incremented Energy: Upgrade Creation tylko poniżej tylu incremental energy (potem zbieranie do celu)", type: "number", default: 120, min: 0, step: 10 },
     { key: "disableAuto", label: "Wyłączaj Auto gry dla umiejętności (przywraca po wyłączeniu makra)", type: "bool", default: true },
   ],
   available: () => Boolean(window.layers.bh?.clickables?.["C0-Skill-0"] && getBHA()),
@@ -133,6 +134,7 @@ export const bhSkills = {
         const cls = classify(def, flip, sk.id);
         if (cls === "skip") continue;
         // Wyzwanie labiryntu „Incremented Energy”: cel to incremental energy Creation — nie klikamy tego, co ją zużywa.
+        if (ieChal && sk.id === "creation_upgrade" && num(window.player.creation?.incrementalEnergy) >= ctx.p.ieUpgStop) continue;
         if (ieChal && IE_SPENDERS.has(sk.id)) { if (ctx.p.disableAuto && sk.auto) { sk.auto = false; mem.autoOff.add(`${i}:${j}`); } continue; }
         if (ctx.p.disableAuto && sk.auto) { sk.auto = false; mem.autoOff.add(`${i}:${j}`); }
         const cdMax = num(sk.cooldownMax);
@@ -168,7 +170,9 @@ export const bhSkills = {
       }
     }
     const phase = present ? (bossFight ? "BOSS" : `walka, TTK ${isFinite(ttk) ? ttk.toFixed(1) + " s" : "?"}`) : `przerwa ${respawn.toFixed(1)} s${nextIsBoss ? " → BOSS" : ""}`;
-    ctx.status(`${phase} · combo ${num(bh.combo)}${clicked.length ? " · " + clicked.join(", ") : ""}`);
+    const ieNote = ieChal ? ` · IE ${window.format(window.player.creation.incrementalEnergy)}/${window.format(window.layers.anl.challenges[15].goal())}` +
+      (num(window.player.creation.incrementalEnergy) >= ctx.p.ieUpgStop ? " (bez Upgrade)" : "") : "";
+    ctx.status(`${phase} · combo ${num(bh.combo)}${ieNote}${clicked.length ? " · " + clicked.join(", ") : ""}`);
   },
 };
 
