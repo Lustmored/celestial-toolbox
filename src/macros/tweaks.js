@@ -431,3 +431,20 @@ export const bgNoFlash = {
     bgOrig = null;
   },
 };
+
+// Dymki „+X Dark Radiation”, „+X Red Radiation…”, „N/25 Clicked!” itp. przy zbieraniu radiacji w AD1.
+// Ostrzeżenia zostają: obrażenia od deadly radiation, „/10 to radiation resources”, „Reset Failed!”.
+export const hideRadiationText = {
+  id: "tweak-hide-radiation-text",
+  name: "Ukryj dymki o zebranej radiacji (AD1)",
+  group: "Wygląd",
+  toggle: true,
+  description: "Zbieranie radiacji w AD1 (ręczne i makrem) nie pokazuje dymków „+X … Radiation” ani liczników „N/25 Clicked!”. " +
+    "Ostrzeżenia (obrażenia w labiryncie, „/10 to radiation resources”, „Reset Failed!”) zostają. Tylko wygląd.",
+  available: () => typeof window.makeShinies === "function",
+  onEnable() {
+    fxFilters.set("radiation", (fn, t) => fn === "makeShinies" && (/^<small>\+\S+ [A-Za-z]+ Radiation/.test(t) || /Clicked!<\/small>$/.test(t)));
+    fxSync();
+  },
+  onDisable() { fxFilters.delete("radiation"); fxSync(); },
+};

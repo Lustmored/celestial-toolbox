@@ -20,7 +20,7 @@ import { coreFragmentSpend } from "./corefragspend.js";
 import { lightRiftDeposit } from "./lightrift.js";
 import { radiationCollector, aniciffoBuyables, ad1RadiationBuyables } from "./ad1.js";
 import { instantResources, ritualAutoEnter, spaceZoneFarm } from "./instant.js";
-import { stableSoftcaps, claimAchievements, hideCardParticles, hideSlotParticles, ritualTwoShards, fixM26, perfTweak, perfBar, arenaFollowScroll, bgNoFlash } from "./tweaks.js";
+import { stableSoftcaps, claimAchievements, hideCardParticles, hideSlotParticles, ritualTwoShards, fixM26, perfTweak, perfBar, arenaFollowScroll, bgNoFlash, hideRadiationText } from "./tweaks.js";
 
 export default [
   cbClaimAll, goldenCookies, dotKnight, fragmentation, singularityPets, petShop, fragmentShop,
@@ -31,6 +31,6 @@ export default [
   rocketPassengers, ritualAutoEnter,
   flowerPicker, pollenLoop, nectarLoop, hiveResearch, twigCollector, flowerGilding, nestFarm, rocketFuelXp,
   numbnessLoop,
-  coinFlipper, cardsHelper, zarBlackjack, stableSoftcaps, claimAchievements, hideCardParticles, hideSlotParticles, arenaFollowScroll, bgNoFlash, ritualTwoShards, fixM26,
+  coinFlipper, cardsHelper, zarBlackjack, stableSoftcaps, claimAchievements, hideCardParticles, hideSlotParticles, arenaFollowScroll, bgNoFlash, hideRadiationText, ritualTwoShards, fixM26,
   bhSkillButtons, labAutoEnter, bhSkills, skipBulletHell, coreFragmentSpend, lightRiftDeposit, perfTweak, perfBar,
 ];
