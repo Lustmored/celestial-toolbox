@@ -1,7 +1,7 @@
 // AD1: zbieranie latającej radiacji (cząsteczki z onClick, jak złote ciasteczka).
 // Zwykła radiacja (dark, kolorowa, ascended) to czysty zysk — zbierana zawsze.
 // Radiacje „prestiżowe” (time, space, mind, heart, hope, rage) robią reset (np. time: czas Eclipse → 1 s, dark i kolorowa
-// radiacja oraz buyables Aniciffo → 0), więc każdą włącza się osobno. Labirynt (deadly, zegar Marcela) — nigdy.
+// radiacja oraz buyables Aniciffo → 0), więc każdą włącza się osobno. Deadly radiation z walk w labiryncie — klikana (chroni drużynę).
 const SKIP = /deadlyRadiation|clock\.png/;
 const PLAIN = /(dark|red|orange|yellow|green|blue|violet|ascended)Radiation\.png/;
 const RESET = { time: /time\d\.png/, space: /space\.png/, mind: /mind\.png/, heart: /heart\.png/, hope: /hope\.png/, rage: /rage\.png/ };
@@ -31,6 +31,7 @@ export const radiationCollector = {
     { key: "heart", label: "Heart radiation (reset)", type: "bool", default: false },
     { key: "hope", label: "Hope radiation (reset Starmetal)", type: "bool", default: false },
     { key: "rage", label: "Rage radiation (reset Starmetal ×60)", type: "bool", default: false },
+    { key: "deadly", label: "Labirynt: klikaj deadly radiation (niekliknięta zadaje 100 obrażeń magicznych postaci w BH)", type: "bool", default: true },
     { key: "smart", label: "Tryb automatyczny: sam włącza/wyłącza radiacje z resetem wg zysku (i ich pojawianie się w grze — Particle Toggle)", type: "bool", default: true },
     { key: "passiveOff", label: "…bez resetów radiacji, które gra już daje pasywnie (1%/s z kamieni milowych essence)", type: "bool", default: true },
     { key: "smartPct", label: "…włącz, gdy reset da ≥ tyle % posiadanej ilości (wyłącza poniżej połowy tego progu)", type: "number", default: 10, min: 0.1, step: 1 },
@@ -111,7 +112,11 @@ export const radiationCollector = {
       const p = window.particles[id];
       if (!p || typeof p.onClick !== "function") continue;
       const img = String(p.image ?? "");
-      if (!img.includes("resources/radiation/") || SKIP.test(img)) continue;
+      if (!img.includes("resources/radiation/")) continue;
+      // Deadly radiation z walk w labiryncie (BH, bitwa Marcela): niekliknięta zadaje obrażenia przy zniknięciu, kliknięcie ją
+      // po prostu usuwa — więc klikamy. Ta z wyzwania labiryntu ma ten sam obrazek, ale bez onClick (szkodzi tylko najechanie) — tej nie.
+      if (/deadlyRadiation/.test(img)) { if (ctx.p.deadly) list.unshift(p); continue; }
+      if (SKIP.test(img)) continue;
       const kind = Object.keys(RESET).find(k => RESET[k].test(img));
       if (kind ? !want[kind] : !PLAIN.test(img)) continue;
       if ((kind === "hope" || kind === "rage") && !peakOk[kind]) continue;
