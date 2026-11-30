@@ -30,6 +30,9 @@ function classify(def, flip) {
   return "skip";
 }
 
+// Zużywają incremental energy: Upgrade (koszt), Prestige (zeruje), Mend (połowa), Bloodthirsty Spear Noxa (odejmuje).
+const IE_SPENDERS = new Set(["creation_upgrade", "creation_prestige", "creation_mend", "nox_bloodthirstySpear"]);
+
 const mem = { autoOff: new Set(), hp: null, t: 0, dps: 0, fightStart: 0, fightAvg: 6, lastId: "none" };
 
 function restoreAuto() {
@@ -114,6 +117,7 @@ export const bhSkills = {
     })();
 
     const clicked = [];
+    const ieChal = Boolean(window.inChallenge?.("anl", 15));
     for (let i = 0; i < 3; i++) {
       const ch = bh.characters[i];
       if (!ch || ch.id === "none" || num(ch.health) <= 0) continue;
@@ -123,6 +127,8 @@ export const bhSkills = {
         const def = BHA[sk.id];
         const cls = classify(def, flip);
         if (cls === "skip") continue;
+        // Wyzwanie labiryntu „Incremented Energy”: cel to incremental energy Creation — nie klikamy tego, co ją zużywa.
+        if (ieChal && IE_SPENDERS.has(sk.id)) { if (ctx.p.disableAuto && sk.auto) { sk.auto = false; mem.autoOff.add(`${i}:${j}`); } continue; }
         if (ctx.p.disableAuto && sk.auto) { sk.auto = false; mem.autoOff.add(`${i}:${j}`); }
         const cdMax = num(sk.cooldownMax);
         if (num(sk.cooldown) < cdMax) continue; // nie gotowa
