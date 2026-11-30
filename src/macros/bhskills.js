@@ -6,8 +6,12 @@ const getBHA = () => { try { return window.BHA ?? (0, eval)("typeof BHA !== 'und
 const num = x => { try { return Number(x); } catch { return NaN; } };
 
 // Klasy umiejętności — wyznaczane z definicji gry (BHA), więc działa też dla nowych postaci.
-function classify(def, flip) {
+// Umiejętności klikane zawsze po cooldownie, także w przerwie między walkami (Increment: przyrost incremental energy Creation).
+const ALWAYS = new Set(["creation_increment"]);
+
+function classify(def, flip, id) {
   if (!def) return "skip";
+  if (ALWAYS.has(id)) return "always";
   if (def.passive && !def.instant) return "skip";
   const type = def.type;
   if (flip && type === "function") return "always";           // np. Celestial Wayfare: +1 combo
@@ -126,7 +130,7 @@ export const bhSkills = {
         const sk = ch.skills?.[j];
         if (!sk || sk.id === "none") continue;
         const def = BHA[sk.id];
-        const cls = classify(def, flip);
+        const cls = classify(def, flip, sk.id);
         if (cls === "skip") continue;
         // Wyzwanie labiryntu „Incremented Energy”: cel to incremental energy Creation — nie klikamy tego, co ją zużywa.
         if (ieChal && IE_SPENDERS.has(sk.id)) { if (ctx.p.disableAuto && sk.auto) { sk.auto = false; mem.autoOff.add(`${i}:${j}`); } continue; }
