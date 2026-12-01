@@ -456,14 +456,15 @@ const ECL_UNLOCK = () => window.getLevelableAmount("pet", 501).gte(1) || window.
 let eclFixOrig = null;
 export const fixEclipseAscend = {
   id: "fix-eclipse-ascend",
-  name: "Poprawka gry: Eclipse po Ascend (poziom 0)",
+  name: "Poprawki gry: Eclipse (po Ascend; zakładka w Singularity Pets)",
   group: "Inne",
   toggle: true,
   description:
     "Po Ascend legendarnego peta Eclipse jego poziom spada do 0, a gra chowa wtedy przycisk wejścia w Eclipse, umiejętność " +
     "Eclipse Drain i utwór w jukeboksie — choć resztę funkcji Eclipse uznaje (sprawdza też ascensję). Ta poprawka " +
-    "odblokowuje te trzy miejsca, gdy Eclipse ma ascensję ≥ 1.",
-  available: () => Boolean(window.layers?.sma?.clickables?.[12] && window.BHA?.eclipse_drain),
+    "odblokowuje te trzy miejsca, gdy Eclipse ma ascensję ≥ 1. Do tego zakładka „Eclipse” w Singularity Pets sprawdza zły " +
+    "Shard Research (XIX „Boost orb gain” zamiast „Unlocks eclipse points”) — poprawka pokazuje ją po tym właściwym.",
+  available: () => Boolean(window.layers?.sma?.clickables?.[12] || window.layers?.sp),
   onEnable() {
     if (eclFixOrig) return;
     const targets = [
@@ -473,6 +474,14 @@ export const fixEclipseAscend = {
     ].map(([o]) => o).filter(o => o && typeof o.unlocked === "function");
     eclFixOrig = targets.map(o => [o, o.unlocked]);
     for (const [o, orig] of eclFixOrig) o.unlocked = function () { return ECL_UNLOCK() || orig.call(this); };
+    // Drugi błąd: zakładka „Eclipse” w Singularity Pets sprawdza Shard Research ev8 31 („Boost orb gain”),
+    // a eclipse points odblokowuje ev8 29 („Unlocks eclipse points”) — punkty rosną, ale zakładki nie widać.
+    for (const o of [window.layers.sp?.microtabs?.stuff?.Eclipse, window.funcs?.sp?.microtabs?.stuff?.Eclipse]) {
+      if (!o || typeof o.unlocked !== "function") continue;
+      const orig = o.unlocked;
+      eclFixOrig.push([o, orig]);
+      o.unlocked = function () { return window.hasUpgrade("ev8", 29) || orig.call(this); };
+    }
   },
   onDisable() {
     if (!eclFixOrig) return;
