@@ -115,6 +115,51 @@ const Hunter = (() => {
   // Zagrożenia z niestandardową trajektorią. Zwraca { any, frozen, start() } — start() daje funkcję (q, t, inv) → koszt,
   // ze stanem na jeden symulowany manewr (np. czy cios po dashu bossa już padł).
   const HIT = t => 1e5 / (1 + t * 0.1);
+  // Czas lotu noża Marcela na odległość d (arena.js 1687 i 2681): start 16+ruch, ×0,9/kl. do 36 kl., 10 kl. postoju,
+  // potem +1,5/kl. do 26 + 1,5·ruch. Liczba klatek (z limitem 140 = życie noża).
+  // Punkt przechwycenia dla noża: ruch celu symulowany jak w SB_updateMovement (a·=dax, v+=a, v·=dv), a jeśli cel
+  // przyspiesza (np. ⁸Li), zakładamy, że co klatkę kieruje przyspieszenie na statek. Zwraca [x, y] względem statku.
+  const KNIFE_D = new Map();
+  function knifeDist(ms) {
+    const k = Math.round((ms || 0) * 100);
+    if (KNIFE_D.has(k)) return KNIFE_D.get(k);
+    const out = [0]; let x = 0, v = 16 + (ms || 0), ph = 0, pt = 0; const vmax = 26 + 1.5 * (ms || 0);
+    for (let t = 1; t <= 140; t++) {
+      pt++;
+      if (ph === 0) { v *= 0.9; if (pt >= 36 || v < 0.1) { ph = 1; pt = 0; v = 0; } }
+      else if (ph === 1) { if (pt >= 10) { ph = 2; pt = 0; } }
+      else v = Math.min(vmax, v + 1.5);
+      x += v; out.push(x);
+    }
+    KNIFE_D.set(k, out); return out;
+  }
+  function knifeIntercept(e, x, y, ms) {
+    const K = knifeDist(ms);
+    let vx = e.vx || 0, vy = e.vy || 0;
+    const am = Math.hypot(e.ax || 0, e.ay || 0), dv = e.dvx ?? 1, da = e.dax ?? 1, r = (e.radius || 18) * 0.6;
+    // ⁶⁰Co: namierzanie (dashState 1) — prawie stoi (v·0,82/kl.), po dashTimer klatkach szarża 19 px/kl. w stronę dashAng
+    let wind = e.dashState === 1 ? (e.dashTimer || 0) : -1;
+    for (let t = 1; t < K.length; t++) {
+      if (wind >= 0) {
+        if (wind > 0) { vx *= 0.82; vy *= 0.82; wind--; }
+        else { vx = Math.cos(e.dashAng || 0) * 19; vy = Math.sin(e.dashAng || 0) * 19; wind = -1; }
+      } else if (am > 0.01 && e.dashState !== 2) { const d = Math.hypot(x, y) || 1; vx += -x / d * am * da; vy += -y / d * am * da; }
+      vx *= dv; vy *= (e.dvy ?? dv); x += vx; y += vy;
+      if (K[t] + r >= Math.hypot(x, y)) return [x, y];
+    }
+    return null;
+  }
+  function knifeTof(d, ms) {
+    let x = 0, v = 16 + (ms || 0), ph = 0, pt = 0; const vmax = 26 + 1.5 * (ms || 0);
+    for (let t = 1; t <= 140; t++) {
+      pt++;
+      if (ph === 0) { v *= 0.9; if (pt >= 36 || v < 0.1) { ph = 1; pt = 0; v = 0; } }
+      else if (ph === 1) { if (pt >= 10) { ph = 2; pt = 0; } }
+      else v = Math.min(vmax, v + 1.5);
+      x += v; if (x >= d) return t;
+    }
+    return 140;
+  }
   function buildSpecial(a, s, rel, shipR) {
     const W = a.width, H = a.height, beams = [], rings = [], slashes = [], rushes = [], knives = [];
     let frozen = false;
@@ -269,13 +314,17 @@ const Hunter = (() => {
     let pool = a.enemies.filter(e => alive(e) && !e._pausedBoss);
     if (!pool.length) pool = a.asteroids.filter(alive);
     // cel poza zasięgiem broni jest dużo mniej atrakcyjny niż ten, do którego można strzelać od razu
-    const tScore = e => { const [x, y] = rel(e); const d = Math.hypot(x, y); return d * (0.6 + 0.4 * hpFrac(e)) + Math.max(0, d - TR) * 3 + (e.invulnerable || e._invulnerable ? 5000 : 0); };
+    // Marcel (11): nóż zwalnia (×0,9/kl.), staje na 10 klatek i dopiero potem przyspiesza — szybkie, kluczące cele (np. ⁸Li,
+    // do ~15 px/kl.) są praktycznie nie do trafienia z daleka. Kara za prędkość celu, żeby bot nie kręcił się za nimi w kółko.
+    const spdPen = e => st == 11 ? Math.hypot(e.vx || 0, e.vy || 0) * 45 : 0;
+    const tScore = e => { const [x, y] = rel(e); const d = Math.hypot(x, y); return d * (0.6 + 0.4 * hpFrac(e)) + Math.max(0, d - TR) * 3 + spdPen(e) + (e.invulnerable || e._invulnerable ? 5000 : 0); };
     let best = null, bestS = Infinity;
     for (const e of pool) { const sc = tScore(e); if (sc < bestS) { bestS = sc; best = e; } }
     if (!(target && pool.includes(target) && tScore(target) < bestS * 1.25)) target = best;
 
     const bSpeed = st == 8 ? 1e9 : st == 5 ? 14 + ms : st == 11 ? 16 + ms : ({ 4: 25, 6: 20, 9: 12, 10: 20 }[st] || 10) * (ms || 1);
-    const range = st == 8 ? 750 : st == 4 ? 600 : Math.min(bSpeed * 60, 900); // bullets live 60 frames
+    // Marcel: szybka strefa noża to ~150 px (faza hamowania); dalej nóż stoi i rusza od nowa — zasięg efektywny ~450 px.
+    const range = st == 8 ? 750 : st == 4 ? 600 : st == 11 ? 450 : Math.min(bSpeed * 60, 900); // bullets live 60 frames
     const c = { a, s, st, ms, target, range, tDist: 0, aimAng: s.angle || 0,
       dashSp: (36 + (a.shipStats.moveSpeed || 1) * 3.5) * (a.shipStats.dashSpeed || 1) };
     if (ram) c.aimTargets = pool.slice().sort((p, q) => tScore(p) - tScore(q)).slice(0, 3)
@@ -283,9 +332,11 @@ const Hunter = (() => {
     let tx = 0, ty = 0, standoff = 0;
     if (target) {
       [tx, ty] = rel(target); c.tx = tx; c.ty = ty; c.tDist = Math.hypot(tx, ty);
-      const lead = Math.min(60, c.tDist / bSpeed); // lead the shot by bullet travel time
+      // wyprzedzenie = czas lotu pocisku; dla noża Marcela liczony z jego faz (2 iteracje: czas → nowa odległość → czas)
+      const lead = Math.min(60, c.tDist / bSpeed);
       c.aimAng = Math.atan2(ty + (target.vy || 0) * lead, tx + (target.vx || 0) * lead);
-      standoff = ram ? 0 : (target.radius || target.size || 20) + Math.min(range * 0.5, CFG.standoffMax);
+      if (st == 11) { const ip = knifeIntercept(target, tx, ty, ms); if (ip) c.aimAng = Math.atan2(ip[1], ip[0]); }
+      standoff = ram ? 0 : (target.radius || target.size || 20) + (st == 11 ? 110 : Math.min(range * 0.5, CFG.standoffMax));
     }
 
     // ---- common core 3: simulate every candidate action, score danger + standoff + aim, apply the cheapest
@@ -357,7 +408,9 @@ const Hunter = (() => {
         const ex = tx + (target.vx || 0) * N - q.x, ey = ty + (target.vy || 0) * N - q.y, d = Math.hypot(ex, ey);
         // poza zasięgiem: podlatuj (orby nie osłabiają przyciągania), w zasięgu: trzymaj dystans, orby mają pierwszeństwo
         const out = Math.max(0, d - c.range * 0.9);
-        cost += ram ? 2 * (q.minD ?? d) : (O.length ? 0.3 : 1) * Math.abs(d - standoff) + 2 * out + aimSum / N; // taranowanie: liczy się najbliższe podejście do celu // celowanie liczone średnio po całym horyzoncie
+        // Marcel: nóż trafia pewnie tylko z bliska (pierwsze ~150 px lotu) — mocniej ciągnie do celu
+        const kD = st == 11 ? 3 : 1;
+        cost += ram ? 2 * (q.minD ?? d) : (O.length ? 0.3 : 1) * kD * Math.abs(d - standoff) + 2 * kD * out + aimSum / N; // taranowanie: liczy się najbliższe podejście do celu // celowanie liczone średnio po całym horyzoncie
       }
       // XP to priorytet: każdy niezebrany orb ciągnie statek do siebie (liniowo z odległością, mocniej gdy orb zaraz zniknie),
       // a zebrany w horyzoncie daje premię. Waga dominuje nad celowaniem i dystansem do wroga.
