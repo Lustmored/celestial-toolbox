@@ -489,3 +489,39 @@ export const fixEclipseAscend = {
     eclFixOrig = null;
   },
 };
+
+// Błąd gry: „Pour” na studniach światła (wel 2001–2004) odejmuje light bez ponownego sprawdzenia, czy go starcza —
+// szybkie kliknięcia kilku studni w jednej klatce schodzą poniżej zera, a log(ujemnego light) daje NaN i grę blokuje.
+let pourOrig = null;
+export const fixWellPour = {
+  id: "fix-well-pour",
+  name: "Poprawka gry: Pour na studniach bez ujemnego light (NaN)",
+  group: "Inne",
+  toggle: true,
+  description:
+    "Przycisk „Pour” przy studniach światła sprawdza koszt na podstawie stanu sprzed kliknięcia, więc kilka szybkich kliknięć " +
+    "potrafi zejść z light poniżej zera — gra liczy z tego logarytm i staje z komunikatem o NaN. Poprawka sprawdza koszt " +
+    "w chwili kliknięcia (tak jak gra powinna) i pilnuje, żeby light nigdy nie było ujemne.",
+  available: () => Boolean(window.layers?.wel?.clickables?.[2001]),
+  onEnable() {
+    if (pourOrig) return;
+    pourOrig = [];
+    for (const id of [2001, 2002, 2003, 2004]) for (const src of [window.layers.wel.clickables, window.funcs?.wel?.clickables]) {
+      const c = src?.[id]; if (!c || typeof c.onClick !== "function") continue;
+      const orig = c.onClick; pourOrig.push([c, orig]);
+      c.onClick = function () {
+        const f = window.player.wel.fountains[id - 2000];
+        if (!window.player.wel.light.gte(f.lightReq)) return; // nie stać — nic nie rób
+        return orig.call(this);
+      };
+    }
+    // na wszelki wypadek: gdyby light jednak spadło poniżej zera (np. inna ścieżka), wracamy do 0 przed liczeniem logarytmów
+    pourOrig.guard = setInterval(() => { const P = window.player?.wel; if (P?.light?.lt?.(0)) P.light = new window.Decimal(0); }, 50);
+  },
+  onDisable() {
+    if (!pourOrig) return;
+    for (const [c, orig] of pourOrig) c.onClick = orig;
+    clearInterval(pourOrig.guard);
+    pourOrig = null;
+  },
+};
