@@ -97,6 +97,7 @@ export const cbClaimAll = {
   params: [
     { key: "levelPets", label: "Awansuj pety za zebrane XP", type: "bool", default: true },
     { key: "ascendPets", label: "Ascend petów na limicie poziomu", type: "bool", default: true },
+    { key: "ascendLegendary", label: "…także legendarnych (Eclipse/Geroa/Vespasian) — zeruje ich poziom; Eclipse na poz. 0 blokuje wejście w Eclipse", type: "bool", default: false },
     { key: "xpBoost", label: "Odbieraj XP Boost (resetuje poziom CB)", type: "bool", default: false },
     { key: "legGems", label: "Odbieraj Legendary Gems (resetuje poziom i XP Boost)", type: "bool", default: false },
     { key: "summon", label: "Summon legendarnego peta (najbliżej awansu) + awans", type: "bool", default: false },
@@ -140,7 +141,7 @@ export const cbClaimAll = {
     let lv = 0, asc = 0;
     for (let round = 0; round < 5; round++) {
       const a = ctx.p.levelPets ? levelPets(ids) : 0;
-      const b = ctx.p.ascendPets ? ascendPets(ids) : 0;
+      const b = ctx.p.ascendPets ? ascendPets(ctx.p.ascendLegendary ? ids : ids.filter(id => id < 501 || id > 503)) : 0;
       if (b) window.updateLevelableTemp("pet");
       lv += a; asc += b;
       if (!a && !b) break;
