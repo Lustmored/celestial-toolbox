@@ -448,3 +448,35 @@ export const hideRadiationText = {
   },
   onDisable() { fxFilters.delete("radiation"); fxSync(); },
 };
+
+// Błąd gry: po Ascend legendarnego Eclipse (501) jego poziom wraca do 0, a trzy miejsca sprawdzają tylko poziom
+// (`getLevelableAmount("pet", 501) >= 1`), choć reszta gry uznaje „poziom > 0 albo ascensja > 0”. Wyrównujemy:
+// przycisk wejścia w Eclipse (sma 12), umiejętność Eclipse Drain (BHA.eclipse_drain), utwór w jukeboksie (jukebox 13).
+const ECL_UNLOCK = () => window.getLevelableAmount("pet", 501).gte(1) || window.getLevelableTier("pet", 501).gt(0);
+let eclFixOrig = null;
+export const fixEclipseAscend = {
+  id: "fix-eclipse-ascend",
+  name: "Poprawka gry: Eclipse po Ascend (poziom 0)",
+  group: "Inne",
+  toggle: true,
+  description:
+    "Po Ascend legendarnego peta Eclipse jego poziom spada do 0, a gra chowa wtedy przycisk wejścia w Eclipse, umiejętność " +
+    "Eclipse Drain i utwór w jukeboksie — choć resztę funkcji Eclipse uznaje (sprawdza też ascensję). Ta poprawka " +
+    "odblokowuje te trzy miejsca, gdy Eclipse ma ascensję ≥ 1.",
+  available: () => Boolean(window.layers?.sma?.clickables?.[12] && window.BHA?.eclipse_drain),
+  onEnable() {
+    if (eclFixOrig) return;
+    const targets = [
+      [window.layers.sma.clickables[12]], [window.funcs?.sma?.clickables?.[12]],
+      [window.layers.jukebox?.clickables?.[13]], [window.funcs?.jukebox?.clickables?.[13]],
+      [window.BHA.eclipse_drain],
+    ].map(([o]) => o).filter(o => o && typeof o.unlocked === "function");
+    eclFixOrig = targets.map(o => [o, o.unlocked]);
+    for (const [o, orig] of eclFixOrig) o.unlocked = function () { return ECL_UNLOCK() || orig.call(this); };
+  },
+  onDisable() {
+    if (!eclFixOrig) return;
+    for (const [o, orig] of eclFixOrig) o.unlocked = orig;
+    eclFixOrig = null;
+  },
+};
