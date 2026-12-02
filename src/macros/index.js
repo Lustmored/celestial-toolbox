@@ -19,6 +19,7 @@ import { bhSkills, skipBulletHell } from "./bhskills.js";
 import { coreFragmentSpend } from "./corefragspend.js";
 import { lightRiftDeposit } from "./lightrift.js";
 import { radiationCollector, aniciffoBuyables, ad1RadiationBuyables } from "./ad1.js";
+import { tavAltSplit } from "./tav.js";
 import { instantResources, ritualAutoEnter, spaceZoneFarm } from "./instant.js";
 import { stableSoftcaps, claimAchievements, hideCardParticles, hideSlotParticles, ritualTwoShards, fixM26, perfTweak, perfBar, arenaFollowScroll, bgNoFlash, hideRadiationText, fixEclipseAscend, fixWellPour } from "./tweaks.js";
 
@@ -30,7 +31,7 @@ export default [
   spaceDust, starExplore, shipHunter, spaceZoneFarm, instantResources,
   rocketPassengers, ritualAutoEnter,
   flowerPicker, pollenLoop, nectarLoop, hiveResearch, twigCollector, flowerGilding, nestFarm, rocketFuelXp,
-  numbnessLoop,
+  numbnessLoop, tavAltSplit,
   coinFlipper, cardsHelper, zarBlackjack, stableSoftcaps, claimAchievements, hideCardParticles, hideSlotParticles, arenaFollowScroll, bgNoFlash, hideRadiationText, ritualTwoShards, fixM26, fixEclipseAscend, fixWellPour,
   bhSkillButtons, labAutoEnter, bhSkills, skipBulletHell, coreFragmentSpend, lightRiftDeposit, perfTweak, perfBar,
 ];
