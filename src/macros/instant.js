@@ -62,6 +62,28 @@ export const instantResources = {
 // `arena` w grze to globalne `let`, więc nie ma go na window — czytamy przez eval w zasięgu globalnym.
 const liveArena = () => { try { return window.eval("typeof arena !== 'undefined' ? arena : null"); } catch { return null; } };
 
+
+// Wybór statku do walki: najlepszy zapis (najwyższy upgradeScore). Instant resources na chwilę przełącza statek —
+// po przeładowaniu strony w tym momencie zostawał wybrany słaby statek i rytuał kończył się „Ritual failed”.
+const SHIP_PICK = { key: "ship", label: "Statek do walki", type: "select", default: "best",
+  options: [["best", "najlepszy zapisany (najwyższy upgrade score)"], ["current", "aktualnie wybrany"]] };
+function ensureBestShip(ctx) {
+  if (ctx.p.ship === "current") return null;
+  const ir = window.player.ir, cur = ir.shipBattleSaveCurrent, D = x => new window.Decimal(x);
+  const cands = (ir.shipBattleSaves || []).map((s, i) => s && { s, i }).filter(Boolean);
+  if (cur && !cands.some(c => c.s === cur)) cands.push({ s: cur, i: -1 });
+  if (!cands.length) return null;
+  const score = c => Number(c.s.upgradeScore || 0);
+  const best = cands.reduce((a, b) => (score(b) > score(a) ? b : a));
+  if (best.s === cur || (cur && score(best) <= Number(cur.upgradeScore || 0))) return null;
+  let t = D(ir.timers[best.s.shipType]?.current ?? 0);
+  if (best.i >= 0) t = t.max(ir.saveTimers[best.i].current);
+  if (t.gt(0)) return `najlepszy statek (score ${score(best)}) się chłodzi: ${window.formatTime(t)}`;
+  ir.shipBattleSaveCurrent = best.s;
+  ctx.log(`Wybrano najlepszy statek (score ${score(best)}) zamiast score ${Number(cur?.upgradeScore || 0)}`);
+  return null;
+}
+
 // Ritual (Check Back Shrine): wejście po cooldownie, gdy stać na koszt (Evolution + Paragon Shardy).
 // Walka toczy się w Space Battle — prowadzi ją makro „Walka statkami: bot”. Po pokonaniu ducha gra sama wychodzi z walki.
 export const ritualAutoEnter = {
@@ -74,6 +96,7 @@ export const ritualAutoEnter = {
     "Wchodzi tylko przy włączonym makrze „Walka statkami: bot” (walka poniżej 90 s daje 2 Shards of Ascension, dłuższa 1). Nie przerywa innej walki statkiem.",
   params: [
     { key: "psReserve", label: "Zostaw co najmniej Paragon Shardów ponad koszt rytuału", type: "number", default: 0, min: 0, step: 1 },
+    SHIP_PICK,
   ],
   available: () => Boolean(window.player?.cbs && window.layers.cbs?.clickables?.enter),
   run(ctx) {
@@ -96,6 +119,8 @@ export const ritualAutoEnter = {
     const [evo, ps] = cbs.ritualCosts.map(x => D(x));
     if (D(P.cb.paragonShards).lt(ps.add(ctx.p.psReserve)) || D(P.cb.evolutionShards).lt(evo))
       return ctx.status(`brak zasobów: ${window.formatWhole(evo)} Evo / ${window.formatWhole(ps)} Paragon Shards`);
+    if (P.ir?.selectingShip) return ctx.status("wybór statku — czekam");
+    const shipWait = ensureBestShip(ctx); if (shipWait) return ctx.status(shipWait);
     if (!window.layers.cbs.clickables.enter.canClick()) return ctx.status("statek się chłodzi albo brak wybranego statku");
     // Gra ustawia widok walki i pauzy uniwersów tylko, gdy otwarta jest zakładka shrine — przełączamy na nią.
     if (P.tab !== "cbs") window.showTab ? window.showTab("cbs") : (P.tab = "cbs");
@@ -124,6 +149,7 @@ export const spaceZoneFarm = {
     { key: "start", label: "Poziom startowy (0/20/40/60/80)", type: "number", default: 0, min: 0, max: 80, step: 20 },
     { key: "exitAt", label: "Wyjdź po ukończeniu poziomu (100 = do końca strefy)", type: "number", default: 100, min: 1, max: 100, step: 1 },
     { key: "ritualMin", label: "Nie wchodź, gdy Ritual będzie gotowy w ciągu (min, 0 = ignoruj)", type: "number", default: 15, min: 0, step: 5 },
+    SHIP_PICK,
   ],
   available: () => Boolean(window.player?.ir && window.layers.spaceZone3?.clickables?.enter),
   run(ctx) {
@@ -162,6 +188,7 @@ export const spaceZoneFarm = {
     const cbs = P.cbs, rit = settings().macros?.["ritual-auto-enter"];
     if (rit?.enabled && ctx.p.ritualMin > 0 && cbs && D(cbs.ritualSpiritCooldown).lte(ctx.p.ritualMin * 60))
       return ctx.status(`Ritual za ${window.formatTime(D(cbs.ritualSpiritCooldown).max(0))} — ma pierwszeństwo`);
+    { const w = ensureBestShip(ctx); if (w) return ctx.status(w); }
     if (!Z.clickables.enter.canClick()) {
       const sc = ir.shipBattleSaveCurrent;
       if (!sc) return ctx.status("brak wybranego statku");
